@@ -4,9 +4,11 @@ namespace App\Filament\Pages\Tenancy;
 
 use App\Models\Company;
 use App\Services\CoaImportService;
+use App\Services\CompanyCopyService;
 use App\Services\CompanyTemplateService;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
@@ -153,23 +155,41 @@ class RegisterCompany extends RegisterTenant
                     ]),
 
                 Section::make('Mode Setup Data Awal')
-                    ->description('Pilih apakah sistem menyiapkan data master otomatis, Anda import COA dari Excel, atau setup manual dari nol.')
+                    ->description('Pilih apakah sistem menyiapkan data master otomatis, menyalin dari PT yang sudah ada, Anda import COA dari Excel, atau setup manual dari nol.')
                     ->schema([
                         Radio::make('seed_mode')
                             ->label('Cara Setup')
                             ->required()
                             ->live()
                             ->default('template')
-                            ->options([
+                            ->options(fn (): array => array_filter([
                                 'template' => "Standar (Rekomendasi) — Auto-setup COA {$coaCount} akun + 5 lini bisnis + 7 material default",
+                                'copy'     => $this->copySources() !== [] ? 'Salin dari PT yang sudah ada — COA, lini bisnis, dan master data pilihan' : null,
                                 'import'   => 'Import COA dari Excel — Pakai COA milik PT Anda dari file .xlsx',
                                 'empty'    => 'Kosongan — Saya akan buat COA dan master data manual',
-                            ])
+                            ]))
                             ->descriptions([
+                                'copy'     => 'COA disalin persis (kode, induk/sub-akun, Peran, sub-kategori, arus kas) beserta lini bisnis. Transaksi, saldo, invoice, kontrak, aset, hutang, dan user TIDAK disalin — PT baru mulai dari nol; catat saldo awal lewat jurnal Saldo Awal.',
                                 'template' => 'Cocok untuk perusahaan alat berat / dump truck / kontraktor pengurugan. Struktur akun mengikuti standar akuntansi Indonesia. Langsung bisa pakai fitur transaksi.',
                                 'import'   => 'Cocok kalau perusahaan Anda sudah punya COA sendiri (mis. dari MYOB / Accurate / Zahir / Excel manual). Download template dulu, isi sesuai COA Anda, lalu upload.',
                                 'empty'    => 'Cocok kalau perusahaan Anda punya struktur COA khusus. Perhatian: fitur transaksi (invoice, jurnal, penyusutan) BARU bisa dipakai setelah Anda buat minimal akun-akun ini di menu Master Data: 111100 Kas, 111200 Piutang, 221100 Utang, 441xxx Pendapatan, 551xxx Beban HPP, 552xxx Beban Operasional.',
                             ]),
+
+                        Select::make('copy_source_id')
+                            ->label('Salin dari PT')
+                            ->native(false)
+                            ->options(fn (): array => $this->copySources())
+                            ->visible(fn (Get $get): bool => $get('seed_mode') === 'copy')
+                            ->required(fn (Get $get): bool => $get('seed_mode') === 'copy')
+                            ->helperText('Hanya PT tempat Anda menjadi Owner.'),
+
+                        CheckboxList::make('copy_include')
+                            ->label('Ikut disalin')
+                            ->options(CompanyCopyService::OPTIONAL)
+                            ->default(array_keys(CompanyCopyService::OPTIONAL))
+                            ->columns(2)
+                            ->helperText('COA dan lini bisnis selalu disalin. Material disalin tanpa stok dan harga pokok; karyawan tanpa unit yang dipegang.')
+                            ->visible(fn (Get $get): bool => $get('seed_mode') === 'copy'),
 
                         Actions::make([
                             Action::make('downloadCoaTemplate')
@@ -236,6 +256,14 @@ class RegisterCompany extends RegisterTenant
 
                 if ($seedMode === 'template') {
                     app(CompanyTemplateService::class)->seedDefaults($company);
+                } elseif ($seedMode === 'copy') {
+                    $source = Company::query()->find($data['copy_source_id'] ?? null);
+                    if (! $source) {
+                        throw ValidationException::withMessages(['copy_source_id' => 'Pilih PT yang akan disalin.']);
+                    }
+                    $copier = app(CompanyCopyService::class);
+                    $copier->copy($source, $company, auth()->user(), (array) ($data['copy_include'] ?? []));
+                    $this->copyReport = $copier->report + ['source' => $source->name];
                 } elseif ($seedMode === 'import') {
                     if (! $relativePath) {
                         throw ValidationException::withMessages([
@@ -277,6 +305,17 @@ class RegisterCompany extends RegisterTenant
     /** Ringkasan CoaImportService untuk notifikasi (slot dilewati, peran ditebak). */
     private array $importReport = [];
 
+    /** Ringkasan CompanyCopyService untuk notifikasi. */
+    private array $copyReport = [];
+
+    /** @return array<int, string> PT yang boleh disalin user ini (Owner aktif). */
+    protected function copySources(): array
+    {
+        $user = auth()->user();
+
+        return $user ? CompanyCopyService::sourceOptions($user)->pluck('name', 'id')->all() : [];
+    }
+
     private function sendPostRegistrationNotification(string $seedMode, int $importCount, ?Company $company = null): void
     {
         if ($seedMode === 'template') {
@@ -285,6 +324,18 @@ class RegisterCompany extends RegisterTenant
                 ->body('COA ' . app(CompanyTemplateService::class)->accountCount() . ' akun, 5 lini bisnis, dan 7 material default telah di-set. Anda bisa langsung input transaksi.')
                 ->success()
                 ->duration(8000)
+                ->send();
+        } elseif ($seedMode === 'copy') {
+            $r = $this->copyReport;
+            $labels = ['accounts' => 'akun', 'business_units' => 'lini bisnis', 'materials' => 'material',
+                'clients' => 'klien', 'vendors' => 'vendor', 'employees' => 'karyawan'];
+            $parts = collect($labels)->filter(fn ($l, $k) => isset($r[$k]))->map(fn ($l, $k) => "{$r[$k]} {$l}")->implode(', ');
+
+            Notification::make()
+                ->title('PT tersedia dengan data salinan')
+                ->body("Disalin dari {$r['source']}: {$parts}. Transaksi dan saldo tidak ikut — catat saldo awal rekening, piutang, dan aset lewat jurnal Saldo Awal.")
+                ->success()
+                ->persistent()
                 ->send();
         } elseif ($seedMode === 'import') {
             $r = $this->importReport;

@@ -5,6 +5,10 @@ Lakukan langkah ini sekali, saat PT baru didaftarkan. Urutannya penting karena t
 Isi nama perusahaan, tahun buku, dan periode buku. Pada **Cara Setup**, pilih salah satu:
 
 - **Standar (Rekomendasi)** — otomatis membuat daftar akun (COA), 5 lini bisnis, dan material default. Cocok untuk sebagian besar perusahaan alat berat/dump truck.
+- **Salin dari PT yang sudah ada** — untuk PT baru yang memakai COA dan master data sama dengan PT lain milik Anda. Pilihan ini hanya muncul bila Anda Owner di PT lain, dan hanya PT tempat Anda Owner yang bisa dipilih.
+  - **Selalu disalin:** COA persis seperti PT sumber (kode, induk/sub-akun, Peran, sub-kategori, arus kas, akun nonaktif), lini bisnis, pemetaan akun, dan harga solar default.
+  - **Bisa dicentang:** Material (tanpa stok dan harga pokok), Klien, Vendor, Karyawan (tanpa unit yang dipegang).
+  - **Tidak disalin:** transaksi, jurnal, saldo, invoice, kontrak, aset, hutang, user, tanda tangan & cap. Catat saldo awal PT baru lewat jurnal **Saldo Awal** (langkah 4), daftarkan unitnya di **Armada & Alat Berat**, dan undang user di **Pengguna & Akses**.
 - **Import COA dari Excel** — untuk perusahaan yang sudah punya COA sendiri (mis. dari MYOB/Accurate/Zahir). Dua format diterima:
   - **Template MY-TRUCK**: klik **Download Template Excel**, isi, lalu unggah.
   - **File COA perusahaan sendiri** dengan judul kolom **KODE, NAMA AKUN, TYPE** (Header/Child), boleh ditambah Kategori, Sub-Kategori, Saldo Normal, Arus Kas, Peran. Kode induk ditebak dari urutan kode (111001 di bawah header 111000), dan baris tanpa TYPE (slot cadangan) dilewati.

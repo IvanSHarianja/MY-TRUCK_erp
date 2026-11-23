@@ -2,7 +2,7 @@ Fitur otomatis MY-TRUCK selalu menjurnal ke **pasangan akun**. Kalau salah satu 
 
 Kolom **Peran** adalah pilihan di field *Peran Akun (Role)*. Kode dalam kurung adalah kode di template standar — bila Anda memakai kode sendiri, yang penting Perannya benar.
 
-> Template **Standar** saat daftar PT sudah berisi semua akun di halaman ini. Checklist ini terutama penting bila Anda memilih **Kosongan**, **Import Excel**, atau menambah/menonaktifkan akun sendiri.
+> Template **Standar** saat daftar PT sudah berisi semua akun di halaman ini. Checklist ini terutama penting bila Anda memilih **Kosongan**, **Import Excel**, **Salin dari PT** yang COA-nya belum lengkap, atau menambah/menonaktifkan akun sendiri.
 
 ### Akun inti — dipakai lintas fitur
 
