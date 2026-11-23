@@ -21,6 +21,8 @@
                 <thead>
                     <tr>
                         <th>Klien</th>
+                        <th class="text-right">Termin</th>
+                        <th>Jatuh Tempo Terdekat</th>
                         @foreach ($buckets as $label)
                             <th class="text-right">{{ $label }}</th>
                         @endforeach
@@ -37,6 +39,18 @@
                                     <span class="muted">({{ $row['jumlah_invoice'] }} invoice)</span>
                                 @endif
                             </td>
+                            <td class="text-right">{{ $row['termin'] !== null ? $row['termin'] . ' hari' : '–' }}</td>
+                            <td class="gl-nowrap">
+                                @if ($row['next_due'])
+                                    <span @class(['text-danger-600 dark:text-danger-400' => $row['next_due']->lt($sampai)])>{{ $row['next_due']->format('d/m/Y') }}</span>
+                                    <div class="muted text-xs">
+                                        {{ $fmt($row['next_due_sisa']) }}
+                                        · {{ $row['next_due']->lt($sampai) ? 'telat ' . (int) abs($row['next_due']->diffInDays($sampai)) . ' hari' : ($row['next_due']->equalTo($sampai) ? 'hari ini' : 'dalam ' . (int) abs($sampai->diffInDays($row['next_due'])) . ' hari') }}
+                                    </div>
+                                @else
+                                    <span class="muted">Lunas</span>
+                                @endif
+                            </td>
                             @foreach (array_keys($buckets) as $b)
                                 <td class="text-right mono">{{ $fmt($row["bucket_{$b}"]) }}</td>
                             @endforeach
@@ -51,11 +65,11 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="{{ count($buckets) + 3 }}" class="muted">Tidak ada piutang pada tanggal ini.</td></tr>
+                        <tr><td colspan="{{ count($buckets) + 5 }}" class="muted">Tidak ada piutang pada tanggal ini.</td></tr>
                     @endforelse
 
                     <tr class="report-row-grand">
-                        <td>TOTAL</td>
+                        <td colspan="3">TOTAL</td>
                         @foreach (array_keys($buckets) as $b)
                             <td class="text-right mono">{{ $fmt($totals["bucket_{$b}"]) }}</td>
                         @endforeach

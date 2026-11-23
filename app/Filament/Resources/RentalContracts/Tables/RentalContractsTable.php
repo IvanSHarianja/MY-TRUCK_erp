@@ -90,7 +90,7 @@ class RentalContractsTable
                     ->icon(Heroicon::Banknotes)
                     ->color('warning')
                     ->authorize(fn (): bool => auth()->user()?->canCurrent(Permission::InvoiceCreate) ?? false)
-                    ->visible(fn (RentalContract $r): bool => $r->isAktif() && $r->unbilled_jam > 0)
+                    ->visible(fn (RentalContract $r): bool => $r->isAktif() && ($r->unbilled_jam > 0 || $r->hasUnbilledMobilization()))
                     ->schema([
                         DatePicker::make('invoice_date')
                             ->label('Tanggal Invoice')
@@ -98,7 +98,9 @@ class RentalContractsTable
                             ->default(now())
                             ->native(false),
                     ])
-                    ->modalHeading(fn (RentalContract $r) => 'Tagih ' . $r->unbilled_jam . ' jam — Rp ' . number_format($r->nilai_siap_tagih, 0, ',', '.'))
+                    ->modalHeading(fn (RentalContract $r) => 'Tagih ' . $r->unbilled_jam . ' jam'
+                        . ($r->hasUnbilledMobilization() ? ' + mobilisasi' : '')
+                        . ' — Rp ' . number_format($r->nilai_siap_tagih + $r->unbilledMobilizationTotal(), 0, ',', '.'))
                     ->modalDescription('Invoice akan otomatis dibuat & diterbitkan (jurnal piutang otomatis di-post).')
                     ->action(function (array $data, RentalContract $record) {
                         try {
@@ -123,7 +125,7 @@ class RentalContractsTable
                     ->icon(Heroicon::CheckCircle)
                     ->color('gray')
                     ->authorize(fn (): bool => auth()->user()?->canCurrent(Permission::OperationalManage) ?? false)
-                    ->visible(fn (RentalContract $r): bool => $r->isAktif() && $r->unbilled_jam <= 0)
+                    ->visible(fn (RentalContract $r): bool => $r->isAktif() && $r->unbilled_jam <= 0 && ! $r->hasUnbilledMobilization())
                     ->requiresConfirmation()
                     ->action(function (RentalContract $record) {
                         try {

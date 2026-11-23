@@ -1,4 +1,4 @@
-Menu **Hutang & Cicilan** mencatat pinjaman bank, leasing unit, dan hutang vendor beserta **jadwal jatuh temponya**, lalu mencatat pembayarannya sekaligus jurnalnya.
+Menu **Hutang & Cicilan** mencatat pinjaman bank, leasing unit, hutang vendor, dan hutang ke karyawan beserta **jadwal jatuh temponya**, lalu mencatat pembayarannya sekaligus jurnalnya.
 
 ### Mencatat hutang
 
@@ -6,13 +6,24 @@ Menu **Hutang & Cicilan** mencatat pinjaman bank, leasing unit, dan hutang vendo
 
 | Isian | Keterangan |
 |---|---|
-| Jenis & Kreditur | Pinjaman Bank / Leasing / Hutang Vendor / Lainnya, dan nama kreditur |
+| Jenis & Kreditur | Pinjaman Bank / Leasing / Hutang Vendor / Hutang ke Karyawan / Lainnya, dan nama kreditur |
 | Akun Hutang | Akun kewajiban, mis. Utang Bank, Utang Leasing |
-| Pokok, Bunga, Tenor | Bunga **flat % per tahun**; tenor dalam bulan (hutang sekali bayar: 1) |
+| Pokok, Bunga, Tenor | **Cara Hitung Bunga**: *Persen flat / tahun*, atau *Nominal Rp / bulan* sesuai surat bank/leasing. Tenor dalam bulan (hutang sekali bayar: 1) |
 | Tanggal Mulai & Jatuh Tempo Pertama | Cicilan berikutnya jatuh tempo di tanggal yang sama tiap bulan |
 | Dana Diterima di | **Isi** bila dana pinjaman baru masuk rekening → jurnal Kas / Hutang. **Kosongkan** untuk hutang lama yang sudah tercatat di saldo awal |
 
-Jadwal cicilan langsung terbentuk: pokok dibagi rata (sisa pembulatan di cicilan terakhir), bunga sama tiap bulan.
+Begitu **Pokok Hutang** dan **Tenor** diisi, daftar **Jadwal Cicilan** langsung muncul di form — sebelum disimpan. Awalnya pokok dibagi rata (sisa pembulatan di cicilan terakhir) dan bunga sama tiap bulan. Mengubah pokok, bunga, tenor, atau jatuh tempo pertama menyusun ulang daftarnya.
+
+### Cicilan yang tidak sama tiap bulan
+
+Ubah langsung angka di daftar **Jadwal Cicilan** sesuai surat perjanjian:
+
+- **Pokok** satu cicilan diubah → selisihnya otomatis dipindah ke **cicilan terakhir** (atau cicilan sebelumnya bila yang diubah cicilan terakhir), jadi total pokok tetap sama dengan **Pokok Hutang**.
+- **Bunga** dan **Jatuh Tempo** bisa diubah per cicilan. Kolom **Jumlah Bayar** = pokok + bunga cicilan itu.
+- **Ringkasan** di bawah daftar menampilkan total pokok (✓ bila sama dengan Pokok Hutang), total bunga, dan total yang dibayar.
+- **Hitung ulang** mengembalikan daftar ke pembagian rata.
+
+Hutang yang sudah tercatat: buka **Jadwal & Bayar** → **Ubah** pada cicilan yang belum dibayar untuk mengganti jatuh tempo, pokok, atau bunganya. Selisih pokok otomatis dipindah ke cicilan terakhir yang belum dibayar, jadi total pokok tetap.
 
 ### Memantau jatuh tempo
 
@@ -29,6 +40,17 @@ Jurnal otomatis: **Utang** (pokok) + **Beban Bunga** (bunga + denda) / **Kas**. 
 - **Batal Bayar** membatalkan jurnal pembayaran dan mengembalikan cicilan ke *belum dibayar*.
 - Jurnal pencairan & pembayaran cicilan (No. Bukti *HT…*) **tidak bisa di-void dari Jurnal Umum** — gunakan Batal Bayar / Hapus di menu ini supaya status cicilan ikut berubah.
 - Hutang hanya bisa **dihapus** selama belum ada cicilan dibayar.
+
+### Hutang ke karyawan
+
+Gaji, uang jalan, atau uang makan yang **belum dibayar**, atau biaya perusahaan yang **ditalangi karyawan**:
+
+1. Catat bebannya di **Transaksi & Beban**, metode **Belum dibayar ke karyawan / ditalangi karyawan**, pilih **Karyawan** dan **Rencana Dibayar**. Beban masuk ke tanggal transaksi (bulan pekerjaannya), lawannya akun **Utang Gaji** (221120).
+2. Hutangnya otomatis muncul di menu ini dengan jenis **Hutang ke Karyawan**.
+3. Tombol **Hutang ke Karyawan** di atas daftar membuka laporan per karyawan: total yang belum dibayar, yang sudah lewat rencana bayar, dan rinciannya.
+4. Bayar dengan klik No. Hutang → **Bayar** (pilih rekening). Dibayar bertahap: **Ubah** cicilan dulu.
+
+Void transaksi bebannya akan menghapus hutang karyawannya juga, selama belum ada pembayaran.
 
 ### Hutang vendor dari pembelian kredit
 

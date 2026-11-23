@@ -170,7 +170,8 @@ class ContractChangeService
                 \App\Models\RitLog::withoutGlobalScopes()->where('armada_contract_id', $contract->getKey())->whereNull('invoice_id')->count()
                 + \App\Models\ArmadaMobilization::withoutGlobalScopes()->where('armada_contract_id', $contract->getKey())->whereNull('invoice_id')->count(),
             $contract instanceof \App\Models\RentalContract =>
-                \App\Models\RentalLog::withoutGlobalScopes()->where('rental_contract_id', $contract->getKey())->whereNull('invoice_id')->count(),
+                \App\Models\RentalLog::withoutGlobalScopes()->where('rental_contract_id', $contract->getKey())->whereNull('invoice_id')->count()
+                + \App\Models\ArmadaMobilization::withoutGlobalScopes()->where('rental_contract_id', $contract->getKey())->whereNull('invoice_id')->count(),
             default => 0,
         };
 

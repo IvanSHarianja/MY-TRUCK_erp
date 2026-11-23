@@ -13,7 +13,14 @@ class ListDebts extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('Catat Hutang')];
+        return [
+            \Filament\Actions\Action::make('employeeReport')
+                ->label('Hutang ke Karyawan')
+                ->icon(\Filament\Support\Icons\Heroicon::OutlinedUserGroup)
+                ->color('gray')
+                ->url(DebtResource::getUrl('karyawan')),
+            CreateAction::make()->label('Catat Hutang'),
+        ];
     }
 
     protected function getHeaderWidgets(): array

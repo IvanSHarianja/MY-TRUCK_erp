@@ -21,7 +21,7 @@ Tipe kontrak menentukan biaya operasional yang ditanggung PT:
 | **Semi** | Supir saja (BBM dari klien) |
 | **Alat Saja** | Tidak ada — klien menanggung semua |
 
-Isi standar biaya (liter BBM per rit, gaji & uang makan supir per hari, uang jalan, premi per rit) sebagai **perkiraan / pembanding**. Standar ini dihitung dari **rit dan hari**, apa pun satuan tarifnya, dan **tidak dijurnal** — lihat bagian *Biaya: standar vs aktual* di bawah.
+Standar biaya (liter BBM per rit, gaji & uang makan supir per hari, uang jalan, premi per rit) **semuanya opsional** — isi bila ingin dibandingkan dengan biaya aktual. Standar ini dihitung dari **rit dan hari**, apa pun satuan tarifnya, dan **tidak dijurnal** — lihat bagian *Biaya: standar vs aktual* di bawah.
 
 ### 2. Input log harian
 

@@ -506,7 +506,7 @@ class MaterialSaleService
             'company_id'       => $sale->company_id,
             'invoice_number'   => 'DRAFT-' . now()->format('ymdHisu'),
             'invoice_date'     => $sale->sale_date,
-            'due_date'         => Carbon::parse($sale->sale_date)->addDays(30),
+            'due_date'         => \App\Models\Client::dueDateFor($sale->client_id, $sale->sale_date),
             'client_id'        => $sale->client_id,
             'business_unit_id' => optional($matlUnit)->id,
             'description'      => $sale->material->name

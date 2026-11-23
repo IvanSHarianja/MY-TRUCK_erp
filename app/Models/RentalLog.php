@@ -95,4 +95,24 @@ class RentalLog extends Model
     {
         return $this->invoice_id !== null;
     }
+
+    /**
+     * HM Akhir terakhir unit ini s/d tanggal $date (lintas kontrak — meter jam
+     * melekat di mesin). Dipakai sebagai HM Awal otomatis log berikutnya.
+     * Null bila unit belum pernah punya log.
+     */
+    public static function lastHmAkhir(?int $assetId, \DateTimeInterface|string|null $date = null, ?int $exceptId = null): ?float
+    {
+        if (! $assetId) {
+            return null;
+        }
+
+        $max = static::withoutGlobalScopes()
+            ->where('asset_id', $assetId)
+            ->when($date, fn ($q) => $q->whereDate('log_date', '<=', \Illuminate\Support\Carbon::parse($date)->toDateString()))
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->max('hm_akhir');
+
+        return $max === null ? null : (float) $max;
+    }
 }

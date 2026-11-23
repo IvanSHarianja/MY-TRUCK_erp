@@ -112,7 +112,7 @@ class ArmadaContractService
                 'company_id'       => $contract->company_id,
                 'invoice_number'   => 'DRAFT-' . now()->format('ymdHisu'),
                 'invoice_date'     => $invDate,
-                'due_date'         => $invDate->copy()->addDays(30),
+                'due_date'         => \App\Models\Client::dueDateFor($contract->client_id, $invDate),
                 'client_id'        => $contract->client_id,
                 'business_unit_id' => optional($armdUnit)->id,
                 'description'      => $this->invoiceDescription($contract, $unbilledLogs, $unbilledMobs),

@@ -50,6 +50,16 @@ class ClientForm
                     ->label('NPWP')
                     ->maxLength(30),
 
+                TextInput::make('termin_bayar_hari')
+                    ->label('Termin Bayar')
+                    ->integer()
+                    ->minValue(0)
+                    ->maxValue(365)
+                    ->default(\App\Models\Client::DEFAULT_TERMIN)
+                    ->required()
+                    ->suffix('hari')
+                    ->helperText('Jatuh tempo invoice = tanggal invoice + termin ini (0 = bayar di tempat).'),
+
                 Textarea::make('address')
                     ->label('Alamat')
                     ->rows(2)

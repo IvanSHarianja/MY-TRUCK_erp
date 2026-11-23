@@ -128,7 +128,8 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 $labels = [
                                     'kas'    => 'Tunai (Kas)',
                                     'bank'   => 'Transfer (Bank)',
-                                    'utang'  => 'Utang (belum dibayar)',
+                                    'utang'  => 'Utang vendor (belum dibayar)',
+                                    'karyawan' => 'Belum dibayar ke karyawan / ditalangi karyawan',
                                     'nonkas' => 'Non-kas (penyesuaian)',
                                 ];
                                 return collect($type->allowedMethods())
@@ -137,7 +138,12 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             })
                             ->required()
                             ->live()
-                            ->afterStateUpdated(fn (callable $set) => $set('counter_account_id', null)),
+                            ->afterStateUpdated(function ($state, callable $set) {
+                                // Utang ke karyawan: default Utang Gaji (221120).
+                                $set('counter_account_id', $state === 'karyawan'
+                                    ? Account::findByRoleOrCode(\App\Enums\AccountRole::PayableGaji, '221120', Filament::getTenant()->id)?->id
+                                    : null);
+                            }),
 
                         Select::make('counter_account_id')
                             ->label(function (callable $get): string {
@@ -146,6 +152,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 return match ($get('method')) {
                                     'kas', 'bank' => 'Akun Kas / Bank',
                                     'utang'       => 'Akun Utang Vendor',
+                                    'karyawan'    => 'Akun Utang ke Karyawan',
                                     default       => 'Akun Lawan',
                                 };
                             })
@@ -189,6 +196,26 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 ->all())
                             ->required(),
 
+                        Select::make('employee_id')
+                            ->label('Karyawan')
+                            ->native(false)
+                            ->searchable()
+                            ->options(fn (): array => \App\Models\Employee::query()
+                                ->where('company_id', Filament::getTenant()->id)
+                                ->orderBy('name')
+                                ->get()
+                                ->mapWithKeys(fn ($e) => [$e->id => $e->name . ($e->position ? " — {$e->position}" : '')])
+                                ->all())
+                            ->visible(fn (callable $get): bool => $get('method') === 'karyawan')
+                            ->required(fn (callable $get): bool => $get('method') === 'karyawan')
+                            ->helperText('Beban tetap tercatat di tanggal ini; perusahaan berhutang ke karyawan ini dan membayarnya dari menu Hutang & Cicilan.'),
+
+                        DatePicker::make('due_date')
+                            ->label('Rencana Dibayar')
+                            ->native(false)
+                            ->visible(fn (callable $get): bool => $get('method') === 'karyawan')
+                            ->helperText('Kosongkan bila belum ditentukan (dianggap jatuh tempo hari ini).'),
+
                         Select::make('asset_id')
                             ->label('Unit (Armada / Alat Berat)')
                             ->native(false)
@@ -201,14 +228,62 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 ->mapWithKeys(fn (\App\Models\Asset $a) => [$a->id => "[{$a->asset_code}] {$a->name}"
                                     . ($a->plate_number ? " — {$a->plate_number}" : '')])
                                 ->all())
-                            ->visible(fn (callable $get): bool => (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset())
+                            ->visible(fn (callable $get): bool => (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset()
+                                && ! $get('split_units'))
                             ->helperText('Isi bila biaya ini untuk satu unit tertentu (solar, gaji/uang jalan supir, servis) — '
-                                . 'masuk ke Laba Rugi per Unit dan laporan Biaya Standar vs Aktual. Biaya beberapa unit: catat per unit.'),
+                                . 'masuk ke Laba Rugi per Unit dan laporan Biaya Standar vs Aktual.'),
+
+                        \Filament\Forms\Components\Toggle::make('split_units')
+                            ->label('Satu nota untuk beberapa unit')
+                            ->helperText('Mis. 1 invoice sparepart untuk beberapa armada / alat berat: isi nominal per unit, totalnya menjadi Nominal transaksi.')
+                            ->live()
+                            ->columnSpanFull()
+                            ->visible(fn (callable $get): bool => (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset())
+                            ->afterStateUpdated(fn ($state, callable $set) => $state ? $set('asset_id', null) : $set('allocations', [])),
+
+                        \Filament\Forms\Components\Repeater::make('allocations')
+                            ->label('Rincian per Unit')
+                            ->columnSpanFull()
+                            ->columns(3)
+                            ->minItems(1)
+                            ->defaultItems(2)
+                            ->addActionLabel('Tambah unit')
+                            ->reorderable(false)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function ($state, callable $set) {
+                                $total = collect($state ?? [])->sum(fn ($row) => (float) str_replace('.', '', (string) ($row['amount'] ?? 0)));
+                                $set('amount', $total > 0 ? (int) $total : null);
+                            })
+                            ->visible(fn (callable $get): bool => (bool) $get('split_units')
+                                && (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset())
+                            ->schema([
+                                Select::make('asset_id')
+                                    ->label('Unit')
+                                    ->native(false)
+                                    ->searchable()
+                                    ->required()
+                                    ->options(fn (): array => \App\Models\Asset::query()
+                                        ->where('company_id', Filament::getTenant()->id)
+                                        ->where(fn ($query) => $query->whereNull('type')->orWhere('type', '!=', 'peralatan_kantor'))
+                                        ->orderBy('asset_code')
+                                        ->get()
+                                        ->mapWithKeys(fn (\App\Models\Asset $a) => [$a->id => "[{$a->asset_code}] {$a->name}"])
+                                        ->all()),
+                                TextInput::make('note')
+                                    ->label('Rincian (opsional)')
+                                    ->placeholder('mis. filter oli 2 pcs'),
+                                TextInput::make('amount')
+                                    ->label('Nominal')
+                                    ->rupiah()
+                                    ->required(),
+                            ]),
 
                         TextInput::make('amount')
                             ->label('Nominal (Rp)')
                             ->required()
-                            ->rupiah(),
+                            ->rupiah()
+                            ->readOnly(fn (callable $get): bool => (bool) $get('split_units'))
+                            ->helperText(fn (callable $get): ?string => $get('split_units') ? 'Otomatis = total rincian per unit.' : null),
 
                         Textarea::make('description')
                             ->label('Keterangan')
@@ -258,12 +333,16 @@ class QuickTransaction extends Page implements HasForms, HasTable
                 description:    $state['description'] ?? null,
                 method:         $state['method'] ?? null,
                 buktiTfPath:    $state['bukti_tf_path'] ?? null,
-                assetId:        isset($state['asset_id']) ? (int) $state['asset_id'] : null,
+                assetId:        ! empty($state['asset_id']) && empty($state['split_units']) ? (int) $state['asset_id'] : null,
+                employeeId:     ($state['method'] ?? null) === 'karyawan' && ! empty($state['employee_id']) ? (int) $state['employee_id'] : null,
+                dueDate:        ($state['method'] ?? null) === 'karyawan' && ! empty($state['due_date']) ? Carbon::parse($state['due_date']) : null,
+                allocations:    ! empty($state['split_units']) ? array_values($state['allocations'] ?? []) : null,
             );
 
             Notification::make()
                 ->title('✅ Transaksi tersimpan')
-                ->body("Jurnal {$journal->entry_number} berhasil di-post: Rp " . number_format((float) $journal->total_amount, 0, ',', '.'))
+                ->body("Jurnal {$journal->entry_number} berhasil di-post: Rp " . number_format((float) $journal->total_amount, 0, ',', '.')
+                    . (($state['method'] ?? null) === 'karyawan' ? '. Hutang ke karyawan tercatat di menu Hutang & Cicilan.' : ''))
                 ->success()
                 ->send();
 

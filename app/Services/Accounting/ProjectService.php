@@ -357,7 +357,7 @@ class ProjectService
                     'company_id'       => $project->company_id,
                     'invoice_number'   => 'DRAFT-' . now()->format('ymdHisu'),
                     'invoice_date'     => $invDate,
-                    'due_date'         => $invDate->copy()->addDays(30),
+                    'due_date'         => \App\Models\Client::dueDateFor($project->client_id, $invDate),
                     'client_id'        => $project->client_id,
                     'business_unit_id' => optional($bongUnit)->id,
                     'description'      => $invoiceDescription,

@@ -7,6 +7,8 @@ Semua invoice ke klien dan pembayarannya dikelola di **Tagihan & Piutang**.
 
 Saat terbit, sistem mencatat piutang dan pendapatan, lalu mengirim email ke klien bila email klien terisi.
 
+**Jatuh tempo** = tanggal invoice + **Termin Bayar** klien (diatur di data Klien, default 30 hari). Pada invoice manual, jatuh tempo terisi otomatis saat klien dipilih dan tetap bisa diubah.
+
 ### Terima pembayaran
 
 Aksi **Terima Pembayaran** → isi **Tanggal Bayar**, rekening penerima (**Diterima ke Akun**), **Nominal**, dan nomor bukti transfer. Bukti transfer (foto) bisa dilampirkan.
@@ -33,7 +35,7 @@ Invoice PDF ditandatangani atas nama **Nama Pemilik / Direktur** di **Profil Per
 
 Tombol **Laporan Piutang** di atas tabel membuka laporan berisi:
 
-- **Umur piutang per klien** per tanggal *Sampai*, termasuk rata-rata hari telat bayar tiap klien.
+- **Umur piutang per klien** (semua customer) per tanggal *Sampai*: termin bayar klien, **jatuh tempo terdekat** dari invoice yang belum lunas beserta nominal dan sisa harinya (merah bila sudah lewat), umur piutang, dan rata-rata hari telat bayar.
 - **Invoice belum lunas**, diurutkan dari yang paling lama telat.
 - **Riwayat pembayaran** dalam periode *Dari–Sampai*, dengan ketepatan tiap pembayaran.
 

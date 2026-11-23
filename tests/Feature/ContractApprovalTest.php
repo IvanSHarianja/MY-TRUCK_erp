@@ -190,11 +190,13 @@ class ContractApprovalTest extends TestCase
         Filament::setCurrentPanel('admin');
 
         Livewire::test(EditArmadaContract::class, ['record' => $this->contract->getRouteKey()])
-            ->fillForm(['tipe_kontrak' => 'all_in'])
+            ->fillForm(['tipe_kontrak' => 'all_in', 'tarif_per_rit' => null])
             ->assertFormFieldVisible('bbm_liter_per_rit')
             ->assertFormFieldVisible('gaji_supir_per_hari')
             ->callAction('submitChange', ['reason' => 'Jadi all in'])
-            ->assertHasFormErrors(['bbm_liter_per_rit', 'gaji_supir_per_hari'])   // tampil di form, bukan tertahan di pop-up
+            ->assertHasFormErrors(['tarif_per_rit'])                               // tampil di form, bukan tertahan di pop-up
+            // Standar biaya supir & BBM opsional (masukan 2026-11-23).
+            ->assertHasNoFormErrors(['bbm_liter_per_rit', 'gaji_supir_per_hari', 'uang_makan_per_hari'])
             ->assertActionNotMounted('submitChange')                               // pop-up tertutup
             ->assertNotified('Lengkapi isian kontrak dulu');
 

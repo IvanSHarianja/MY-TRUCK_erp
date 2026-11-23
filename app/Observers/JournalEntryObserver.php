@@ -66,6 +66,14 @@ class JournalEntryObserver
                 ]);
             }
 
+            // Jurnal bagian mobilisasi (ARMD) dari invoice rental: void invoicenya.
+            if ($entry->sourceIs(Invoice::class) && ! \App\Services\Accounting\InvoiceService::$voidingExtra) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => 'Jurnal ini bagian mobilisasi dari sebuah invoice rental. Void invoicenya (menu Invoice) '
+                        . 'supaya seluruh tagihan, termasuk bagian sewa, ikut batal.',
+                ]);
+            }
+
             // Jurnal pencairan / pembayaran cicilan hanya dibatalkan dari menu Hutang.
             if (($entry->sourceIs(\App\Models\Debt::class) || $entry->sourceIs(\App\Models\DebtInstallment::class))
                 && ! \App\Services\Accounting\DebtService::$voiding) {
@@ -73,6 +81,12 @@ class JournalEntryObserver
                     'status' => 'Jurnal ini milik menu Hutang & Cicilan. Batalkan lewat menu tersebut '
                         . '(Batal Bayar pada cicilan, atau Hapus hutang) supaya status cicilan ikut berubah.',
                 ]);
+            }
+
+            // Transaksi "belum dibayar ke karyawan": void jurnal bebannya ikut
+            // menghapus hutang karyawannya (ditolak bila sudah ada pembayaran).
+            if ($entry->document_type === 'quick_tx') {
+                $this->closeSourceDebt($entry, "transaksi {$entry->document_number}");
             }
 
             if (str_starts_with($docNum, 'DPPOT-')) {
@@ -322,17 +336,23 @@ class JournalEntryObserver
      */
     private function closePurchaseDebt(\App\Models\MaterialPurchase $purchase): void
     {
+        $this->closeSourceDebt($purchase, "pembelian {$purchase->purchase_number}");
+    }
+
+    /** Hapus hutang (Debt) yang bersumber dari $source; tolak bila sudah ada cicilan dibayar. */
+    private function closeSourceDebt(\Illuminate\Database\Eloquent\Model $source, string $label): void
+    {
         $debts = \App\Models\Debt::withoutGlobalScopes()
-            ->where('source_type', $purchase->getMorphClass())
-            ->where('source_id', $purchase->id)
+            ->where('source_type', $source->getMorphClass())
+            ->where('source_id', $source->getKey())
             ->lockForUpdate()
             ->get();
 
         foreach ($debts as $debt) {
             if ($debt->installments()->where('status', 'lunas')->exists()) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'status' => "Hutang {$debt->debt_number} untuk pembelian {$purchase->purchase_number} sudah ada pembayaran. "
-                        . 'Batalkan pembayarannya di menu Hutang & Cicilan sebelum me-void pembelian ini.',
+                    'status' => "Hutang {$debt->debt_number} untuk {$label} sudah ada pembayaran. "
+                        . 'Batalkan pembayarannya di menu Hutang & Cicilan sebelum me-void transaksi ini.',
                 ]);
             }
             $debt->installments()->delete();

@@ -47,6 +47,7 @@ class RentalContractResource extends Resource
     {
         return [
             RentalLogsRelationManager::class,
+            \App\Filament\Resources\ArmadaContracts\RelationManagers\MobilizationsRelationManager::class,
         ];
     }
 

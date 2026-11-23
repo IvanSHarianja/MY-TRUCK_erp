@@ -26,6 +26,7 @@ class ArmadaMobilization extends Model
     protected $fillable = [
         'company_id',
         'armada_contract_id',
+        'rental_contract_id',
         'tanggal',
         'jenis',
         'asset_id',
@@ -52,6 +53,12 @@ class ArmadaMobilization extends Model
     public function armadaContract(): BelongsTo
     {
         return $this->belongsTo(ArmadaContract::class);
+    }
+
+    /** Mobilisasi yang ditagih lewat Kontrak Rental (pendapatan tetap ke ARMD). */
+    public function rentalContract(): BelongsTo
+    {
+        return $this->belongsTo(RentalContract::class);
     }
 
     public function asset(): BelongsTo

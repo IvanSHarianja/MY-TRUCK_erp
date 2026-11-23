@@ -2,7 +2,7 @@ Data referensi yang dipakai berulang di transaksi. Semua ada di grup menu **Mast
 
 ### Klien
 
-Pelanggan yang ditagih (penyewa alat, pengguna jasa angkutan, pembeli material, pemberi proyek). Isi email klien bila ingin invoice dikirim otomatis lewat email. Kolom **Piutang Berjalan** menunjukkan tagihan yang belum dibayar.
+Pelanggan yang ditagih (penyewa alat, pengguna jasa angkutan, pembeli material, pemberi proyek). Isi email klien bila ingin invoice dikirim otomatis lewat email. **Termin Bayar** (hari, default 30) menentukan jatuh tempo setiap invoice klien itu: tanggal invoice + termin. Kolom **Piutang Berjalan** menunjukkan tagihan yang belum dibayar.
 
 ### Vendor
 

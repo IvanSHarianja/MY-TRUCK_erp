@@ -50,9 +50,14 @@ class DebtService
     }
 
     /**
-     * @param array{jenis:string, kreditur:string, vendor_id?:?int, payable_account_id:int, pokok:mixed,
-     *              bunga_pct?:mixed, tenor_bulan:int, tanggal_mulai:mixed, jatuh_tempo_pertama:mixed,
+     * @param array{jenis:string, kreditur:string, vendor_id?:?int, employee_id?:?int, payable_account_id:int, pokok:mixed,
+     *              bunga_mode?:string, bunga_pct?:mixed, bunga_nominal?:mixed, tenor_bulan:int,
+     *              tanggal_mulai:mixed, jatuh_tempo_pertama:mixed,
+     *              jadwal?:list<array{due_date:mixed, pokok:mixed, bunga?:mixed}>,
      *              disbursement_account_id?:?int, notes?:?string} $data
+     *
+     * Bunga: 'persen' (flat % / tahun x pokok), 'nominal' (Rp sama tiap bulan), atau
+     * jadwal manual (`jadwal` diisi -> pokok & bunga per cicilan bebas, tenor = jumlah baris).
      */
     public function create(Company $company, User $user, array $data): Debt
     {
@@ -72,18 +77,38 @@ class DebtService
         if ($pokok <= 0) {
             throw ValidationException::withMessages(['pokok' => 'Pokok hutang harus lebih dari 0.']);
         }
-        $tenor = (int) ($data['tenor_bulan'] ?? 0);
-        if ($tenor < 1 || $tenor > 360) {
-            throw ValidationException::withMessages(['tenor_bulan' => 'Tenor 1 – 360 bulan.']);
-        }
-        $bunga = (float) ($data['bunga_pct'] ?? 0);
-        if ($bunga < 0 || $bunga > 100) {
-            throw ValidationException::withMessages(['bunga_pct' => 'Bunga 0 – 100% per tahun.']);
-        }
         $mulai = Carbon::parse($data['tanggal_mulai'] ?? today());
-        $tempo = Carbon::parse($data['jatuh_tempo_pertama'] ?? $mulai->copy()->addMonthNoOverflow());
-        if ($tempo->lt($mulai)) {
-            throw ValidationException::withMessages(['jatuh_tempo_pertama' => 'Jatuh tempo pertama tidak boleh sebelum tanggal mulai.']);
+        $mode = (string) ($data['bunga_mode'] ?? 'persen');
+        $bunga = 0.0;
+        $bungaNominal = null;
+
+        if (! empty($data['jadwal'])) {
+            $mode = 'manual';
+            $rows = $this->manualSchedule($data['jadwal'], $pokok, $mulai);
+            $tenor = count($rows);
+            $tempo = Carbon::parse($rows[0]['due_date']);
+        } else {
+            $tenor = (int) ($data['tenor_bulan'] ?? 0);
+            if ($tenor < 1 || $tenor > 360) {
+                throw ValidationException::withMessages(['tenor_bulan' => 'Tenor 1 – 360 bulan.']);
+            }
+            if ($mode === 'nominal') {
+                $bungaNominal = round((float) ($data['bunga_nominal'] ?? 0));
+                if ($bungaNominal < 0) {
+                    throw ValidationException::withMessages(['bunga_nominal' => 'Bunga per bulan tidak boleh negatif.']);
+                }
+            } else {
+                $mode = 'persen';
+                $bunga = (float) ($data['bunga_pct'] ?? 0);
+                if ($bunga < 0 || $bunga > 100) {
+                    throw ValidationException::withMessages(['bunga_pct' => 'Bunga 0 – 100% per tahun.']);
+                }
+            }
+            $tempo = Carbon::parse($data['jatuh_tempo_pertama'] ?? $mulai->copy()->addMonthNoOverflow());
+            if ($tempo->lt($mulai)) {
+                throw ValidationException::withMessages(['jatuh_tempo_pertama' => 'Jatuh tempo pertama tidak boleh sebelum tanggal mulai.']);
+            }
+            $rows = $this->schedule($pokok, $bunga, $tenor, $tempo, $bungaNominal);
         }
 
         $cash = null;
@@ -92,16 +117,19 @@ class DebtService
             $this->journals->assertPeriodOpen($company, $mulai->year, $mulai->month);
         }
 
-        return DB::transaction(function () use ($company, $user, $data, $jenis, $kreditur, $payable, $pokok, $tenor, $bunga, $mulai, $tempo, $cash) {
+        return DB::transaction(function () use ($company, $user, $data, $jenis, $kreditur, $payable, $pokok, $tenor, $bunga, $mode, $bungaNominal, $rows, $mulai, $tempo, $cash) {
             $debt = DocumentSequence::createWithRetry(fn () => Debt::create([
                 'company_id'          => $company->id,
                 'debt_number'         => $this->nextNumber($company, $mulai),
                 'jenis'               => $jenis,
                 'kreditur'            => mb_substr($kreditur, 0, 150),
                 'vendor_id'           => $data['vendor_id'] ?? null,
+                'employee_id'         => $data['employee_id'] ?? null,
                 'payable_account_id'  => $payable->id,
                 'pokok'               => $pokok,
                 'bunga_pct'           => $bunga,
+                'bunga_mode'          => $mode,
+                'bunga_nominal'       => $bungaNominal,
                 'tenor_bulan'         => $tenor,
                 'tanggal_mulai'       => $mulai->toDateString(),
                 'jatuh_tempo_pertama' => $tempo->toDateString(),
@@ -112,7 +140,7 @@ class DebtService
                 'created_by'          => $user->id,
             ]));
 
-            foreach ($this->schedule($pokok, $bunga, $tenor, $tempo) as $row) {
+            foreach ($rows as $row) {
                 $debt->installments()->create($row + ['company_id' => $company->id]);
             }
 
@@ -134,10 +162,11 @@ class DebtService
      *
      * @return list<array{ke:int, due_date:string, pokok:float, bunga:float}>
      */
-    public function schedule(float $pokok, float $bungaPctYear, int $tenor, CarbonInterface $firstDue): array
+    public function schedule(float $pokok, float $bungaPctYear, int $tenor, CarbonInterface $firstDue, ?float $bungaNominal = null): array
     {
         $perPokok = floor($pokok / $tenor);
-        $perBunga = round($pokok * $bungaPctYear / 100 / 12);
+        // Bunga per bulan: nominal Rp yang diisi, atau flat % per tahun x pokok.
+        $perBunga = $bungaNominal !== null ? round($bungaNominal) : round($pokok * $bungaPctYear / 100 / 12);
         $rows = [];
         for ($i = 0; $i < $tenor; $i++) {
             $rows[] = [
@@ -149,6 +178,96 @@ class DebtService
         }
 
         return $rows;
+    }
+
+    /**
+     * Jadwal yang diisi manual: tiap cicilan boleh beda pokok & bunga.
+     * Total pokok wajib sama dengan pokok hutang; diurutkan menurut jatuh tempo.
+     *
+     * @param  iterable<array{due_date:mixed, pokok:mixed, bunga?:mixed}>  $input
+     * @return list<array{ke:int, due_date:string, pokok:float, bunga:float}>
+     */
+    public function manualSchedule(iterable $input, float $pokok, CarbonInterface $mulai): array
+    {
+        $rows = collect($input)->values()->map(function ($r, $i) use ($mulai) {
+            $n = $i + 1;
+            if (empty($r['due_date'])) {
+                throw ValidationException::withMessages(['jadwal' => "Cicilan ke-{$n}: isi tanggal jatuh tempo."]);
+            }
+            $due = Carbon::parse($r['due_date']);
+            if ($due->lt($mulai)) {
+                throw ValidationException::withMessages(['jadwal' => "Cicilan ke-{$n}: jatuh tempo sebelum tanggal mulai."]);
+            }
+            $p = round((float) ($r['pokok'] ?? 0));
+            $b = round((float) ($r['bunga'] ?? 0));
+            if ($p < 0 || $b < 0 || $p + $b <= 0) {
+                throw ValidationException::withMessages(['jadwal' => "Cicilan ke-{$n}: pokok/bunga tidak boleh negatif dan tidak boleh keduanya 0."]);
+            }
+
+            return ['due_date' => $due->toDateString(), 'pokok' => $p, 'bunga' => $b];
+        })->sortBy('due_date')->values();
+
+        if ($rows->isEmpty() || $rows->count() > 360) {
+            throw ValidationException::withMessages(['jadwal' => 'Jadwal berisi 1 – 360 cicilan.']);
+        }
+        $total = (float) $rows->sum('pokok');
+        if (abs($total - $pokok) >= 1) {
+            throw ValidationException::withMessages(['jadwal' => sprintf(
+                'Total pokok di jadwal (Rp %s) harus sama dengan pokok hutang (Rp %s).',
+                number_format($total, 0, ',', '.'), number_format($pokok, 0, ',', '.'),
+            )]);
+        }
+
+        return $rows->map(fn ($r, $i) => ['ke' => $i + 1] + $r)->all();
+    }
+
+    /**
+     * Ubah cicilan yang BELUM dibayar (jatuh tempo, pokok, bunga). Selisih pokok
+     * dipindahkan ke cicilan belum-bayar TERAKHIR supaya total pokok tetap.
+     *
+     * @param array{due_date?:mixed, pokok?:mixed, bunga?:mixed} $data
+     */
+    public function updateInstallment(DebtInstallment $installment, array $data): DebtInstallment
+    {
+        return DB::transaction(function () use ($installment, $data) {
+            $debt = Debt::withoutGlobalScopes()->lockForUpdate()->findOrFail($installment->debt_id);
+            $locked = DebtInstallment::withoutGlobalScopes()->lockForUpdate()->findOrFail($installment->id);
+            if ($locked->isPaid()) {
+                throw ValidationException::withMessages(['pokok' => 'Cicilan yang sudah dibayar tidak bisa diubah. Batal Bayar dulu.']);
+            }
+
+            $pokok = round((float) ($data['pokok'] ?? $locked->pokok));
+            $bunga = round((float) ($data['bunga'] ?? $locked->bunga));
+            $due = Carbon::parse($data['due_date'] ?? $locked->due_date);
+            if ($pokok < 0 || $bunga < 0 || $pokok + $bunga <= 0) {
+                throw ValidationException::withMessages(['pokok' => 'Pokok/bunga tidak boleh negatif dan tidak boleh keduanya 0.']);
+            }
+            if ($due->lt(Carbon::parse($debt->tanggal_mulai))) {
+                throw ValidationException::withMessages(['due_date' => 'Jatuh tempo tidak boleh sebelum tanggal mulai hutang.']);
+            }
+
+            $delta = $pokok - (float) $locked->pokok;
+            if (abs($delta) >= 1) {
+                $last = DebtInstallment::withoutGlobalScopes()->where('debt_id', $debt->id)->where('status', 'belum')
+                    ->where('id', '!=', $locked->id)->orderByDesc('ke')->lockForUpdate()->first();
+                if (! $last) {
+                    throw ValidationException::withMessages(['pokok' => 'Ini satu-satunya cicilan yang belum dibayar; pokoknya harus tetap Rp '
+                        . number_format((float) $locked->pokok, 0, ',', '.') . '.']);
+                }
+                $newLast = (float) $last->pokok - $delta;
+                if ($newLast < 0 || $newLast + (float) $last->bunga <= 0) {
+                    throw ValidationException::withMessages(['pokok' => "Pokok terlalu besar: cicilan ke-{$last->ke} (penampung selisih) menjadi minus/nol."]);
+                }
+                $last->update(['pokok' => $newLast]);
+            }
+
+            $locked->update(['pokok' => $pokok, 'bunga' => $bunga, 'due_date' => $due->toDateString()]);
+            if ($debt->bunga_mode !== 'manual') {
+                $debt->update(['bunga_mode' => 'manual']);
+            }
+
+            return $locked->refresh();
+        });
     }
 
     /** Pembelian material kredit → hutang vendor 1x bayar (tanpa jurnal baru). */

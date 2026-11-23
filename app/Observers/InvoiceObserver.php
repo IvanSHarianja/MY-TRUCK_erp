@@ -35,6 +35,9 @@ class InvoiceObserver
         }
 
         DB::transaction(function () use ($invoice) {
+            // Jurnal tambahan invoice (mis. bagian mobilisasi → lini ARMD) ikut di-void.
+            app(\App\Services\Accounting\InvoiceService::class)->voidExtraJournals($invoice);
+
             match ($invoice->source_type) {
                 'armada_contract' => $this->rollbackArmada($invoice),
                 'rental_contract' => $this->rollbackRental($invoice),
@@ -93,6 +96,11 @@ class InvoiceObserver
             ->where('id', $invoice->source_id)
             ->lockForUpdate()
             ->first();
+
+        // Mobilisasi alat berat yang ikut invoice ini bisa ditagih ulang.
+        \App\Models\ArmadaMobilization::withoutGlobalScopes()
+            ->where('invoice_id', $invoice->id)
+            ->update(['invoice_id' => null]);
         if (! $contract) return;
 
         $unbilledBackJam = (float) RentalLog::withoutGlobalScopes()

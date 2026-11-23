@@ -14,7 +14,11 @@ Untuk All In/Semi, isi standar biaya (liter BBM per jam, gaji & uang makan opera
 
 ### 2. Input jam kerja harian
 
-Buka kontrak → bagian log → **Input Jam Kerja**. Isi tanggal, operator, **HM Awal (Pagi)**, dan **HM Akhir (Sore)** — jam kerja terhitung otomatis.
+Buka kontrak → bagian log → **Input Jam Kerja**. Isi tanggal, operator, dan **HM Akhir (Sore)** — jam kerja terhitung otomatis.
+
+- **HM Awal (Pagi)** terisi otomatis dari **HM Akhir terakhir alat itu** (dari log mana pun, termasuk kontrak sebelumnya) sampai tanggal yang dipilih. Ganti tanggal → HM Awal ikut menyesuaikan.
+- Log pertama sebuah alat: isi HM Awal sesuai angka di meter.
+- HM Awal hanya diubah bila alat sempat jalan di luar log (HM lebih besar); HM Awal yang lebih kecil dari HM terakhir ditolak.
 
 - Log **tidak menjurnal biaya**. **Perkiraan Biaya** di form menampilkan biaya standar kontrak; aktifkan **Biaya hari ini berbeda dari standar kontrak** bila ingin perkiraannya memakai angka hari itu.
 - Biaya yang benar-benar dibayar (solar, gaji/uang makan, premi operator) dicatat keuangan di **Transaksi & Beban** dengan **Lini Bisnis** *RENT* dan **Unit** alat beratnya — angka inilah yang masuk Laba Rugi. Lihat bagian *Biaya: standar vs aktual* di [Kontrak Armada](#armada).
@@ -22,12 +26,18 @@ Buka kontrak → bagian log → **Input Jam Kerja**. Isi tanggal, operator, **HM
 - Rentang HM tidak boleh tumpang tindih dengan log lain untuk unit yang sama.
 - Bila unit memakai penyusutan **Per Jam Kerja**, penyusutannya ikut dijurnal otomatis.
 
+### Mobilisasi alat berat
+
+Buka kontrak → tab **Mobilisasi Alat Berat** → **Catat Mobilisasi**: tanggal, jenis (Mobilisasi / Demobilisasi), alat yang diangkut, **truk self loader** pengangkutnya, dan nominal yang ditagih ke klien.
+
+Mobilisasi **ikut ditagih di invoice rental** (satu invoice ke klien), tetapi pendapatannya masuk **Pendapatan Armada (ARMD)** dan Laba Rugi per Unit truk self loader — karena yang bekerja adalah armada. Di Jurnal Umum terlihat dua jurnal: *INV…* (sewa, lini RENT) dan *INV…-MOB* (mobilisasi, lini ARMD). Membatalkan invoicenya membatalkan keduanya.
+
 ### 3. Tagih
 
-Di daftar kontrak, kolom **Belum Ditagih** dan **Nilai Siap Tagih** menunjukkan jam yang belum diinvoice. Klik **Tagih** → pilih tanggal invoice. Invoice atas semua jam yang belum ditagih langsung terbit di **Tagihan & Piutang**.
+Di daftar kontrak, kolom **Belum Ditagih** dan **Nilai Siap Tagih** menunjukkan jam yang belum diinvoice. Klik **Tagih** → pilih tanggal invoice. Invoice atas semua jam dan mobilisasi yang belum ditagih langsung terbit di **Tagihan & Piutang**, dengan jatuh tempo sesuai **Termin Bayar** klien.
 
 > Log yang sudah ditagih tidak bisa diubah atau dihapus lagi. Pastikan data jam kerja benar sebelum menagih.
 
 ### 4. Tutup kontrak
 
-Setelah pekerjaan selesai dan semua jam sudah ditagih, klik **Tutup Kontrak**. Status unit kembali tersedia.
+Setelah pekerjaan selesai dan semua jam serta mobilisasi sudah ditagih, klik **Tutup Kontrak**. Status unit kembali tersedia.

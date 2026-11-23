@@ -89,6 +89,30 @@ class InstallmentsRelationManager extends RelationManager
                         Notification::make()->success()->title("Cicilan ke-{$r->ke} lunas & dijurnal")->send();
                     }),
 
+                Action::make('editInstallment')
+                    ->label('Ubah')->icon(Heroicon::OutlinedPencilSquare)->color('gray')
+                    ->authorize($canManage)
+                    ->visible(fn (DebtInstallment $r) => ! $r->isPaid())
+                    ->modalHeading(fn (DebtInstallment $r) => "Ubah cicilan ke-{$r->ke}")
+                    ->modalDescription('Selisih pokok otomatis dipindahkan ke cicilan terakhir yang belum dibayar, supaya total pokok hutang tetap.')
+                    ->fillForm(fn (DebtInstallment $r) => ['due_date' => $r->due_date->toDateString(), 'pokok' => (int) $r->pokok, 'bunga' => (int) $r->bunga])
+                    ->schema([
+                        DatePicker::make('due_date')->label('Jatuh Tempo')->required()->native(false),
+                        TextInput::make('pokok')->label('Pokok')->rupiah()->required(),
+                        TextInput::make('bunga')->label('Bunga')->rupiah(),
+                    ])
+                    ->action(function (DebtInstallment $r, array $data) use ($service) {
+                        try {
+                            $service()->updateInstallment($r, $data);
+                        } catch (ValidationException $e) {
+                            Notification::make()->danger()->title('Gagal mengubah cicilan')
+                                ->body(collect($e->errors())->flatten()->implode(' '))->persistent()->send();
+
+                            return;
+                        }
+                        Notification::make()->success()->title("Cicilan ke-{$r->ke} diperbarui")->send();
+                    }),
+
                 Action::make('cancelPayment')
                     ->label('Batal Bayar')->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')
                     ->authorize($canManage)

@@ -121,6 +121,50 @@ class InvoiceService
      *   Dr Piutang Usaha (amount)
      *   Cr Pendapatan Lini (amount)
      */
+    /** true saat InvoiceService sendiri me-void jurnal tambahan invoice (bagian ARMD mobilisasi). */
+    public static bool $voidingExtra = false;
+
+    /**
+     * Mobilisasi alat berat di invoice Kontrak Rental → pendapatan Armada (ARMD).
+     * Satu invoice ke klien, tetapi bagian mobilisasi dijurnal terpisah dengan
+     * lini bisnis ARMD supaya Laba Rugi per Lini benar (lini dibaca dari jurnal).
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\ArmadaMobilization>
+     */
+    private function rentalMobilizations(Invoice $invoice): \Illuminate\Support\Collection
+    {
+        if ($invoice->source_type !== 'rental_contract' || ! $invoice->exists) {
+            return collect();
+        }
+
+        return \App\Models\ArmadaMobilization::withoutGlobalScopes()
+            ->with('asset')
+            ->where('invoice_id', $invoice->id)
+            ->whereNotNull('rental_contract_id')
+            ->orderBy('tanggal')
+            ->get();
+    }
+
+    /** Void jurnal tambahan milik invoice (dipanggil saat invoice menjadi void). */
+    public function voidExtraJournals(Invoice $invoice): void
+    {
+        $extras = JournalEntry::withoutGlobalScopes()
+            ->where('company_id', $invoice->company_id)
+            ->fromSource($invoice)
+            ->where('status', 'posted')
+            ->where('id', '!=', (int) $invoice->journal_entry_id)
+            ->get();
+
+        foreach ($extras as $journal) {
+            self::$voidingExtra = true;
+            try {
+                $this->journalService->void($journal, 'Ikut void invoice ' . $invoice->invoice_number);
+            } finally {
+                self::$voidingExtra = false;
+            }
+        }
+    }
+
     public function issue(Invoice $invoice): Invoice
     {
         if ((float) $invoice->amount <= 0) {
@@ -145,7 +189,24 @@ class InvoiceService
         //   Multi-line split per aset bisa jadi upgrade nanti.
         $revenueAssetId = $this->resolveRevenueAssetId($invoice);
 
-        return DB::transaction(function () use ($invoice, $revenue, $receivable, $company, $invDate, $revenueAssetId) {
+        $mobs = $this->rentalMobilizations($invoice);
+        $mobTotal = round((float) $mobs->sum('amount'), 2);
+        $mainAmount = round((float) $invoice->amount - $mobTotal, 2);
+        $armdRevenue = null;
+        $armdUnit = null;
+        if ($mobTotal > 0) {
+            $armdRevenue = Account::findByRoleOrCode(\App\Enums\AccountRole::RevenueArmd, '441200', $company->id)
+                ?? throw ValidationException::withMessages([
+                    'revenue_account_id' => 'Akun Pendapatan Armada (peran "Pendapatan Ritase Dump Truck (ARMD)" / kode 441200) belum ada — '
+                        . 'dibutuhkan untuk mobilisasi alat berat. Tambahkan di Daftar Akun.',
+                ]);
+            $armdUnit = \App\Models\BusinessUnit::withoutGlobalScopes()->where('company_id', $company->id)->where('code', 'ARMD')->first();
+            if ($mainAmount < 0) {
+                throw ValidationException::withMessages(['amount' => 'Nominal invoice lebih kecil dari total mobilisasi.']);
+            }
+        }
+
+        return DB::transaction(function () use ($invoice, $revenue, $receivable, $company, $invDate, $revenueAssetId, $mobs, $mobTotal, $mainAmount, $armdRevenue, $armdUnit) {
             // BUG-15: Lock invoice row + re-check isDraft. Cegah 2 request issue()
             // bareng yang keduanya lolos check di luar tx → double jurnal.
             $lockedInvoice = Invoice::withoutGlobalScopes()
@@ -166,6 +227,72 @@ class InvoiceService
             }
 
             $invoice = $lockedInvoice; // Ganti reference ke locked version
+
+            // Bagian ARMD (mobilisasi) — dibuat setelah nomor invoice final.
+            $mobJournal = function (string $docNumber) use ($invoice, $company, $invDate, $receivable, $mobs, $mobTotal, $armdRevenue, $armdUnit, &$journal, $mainAmount) {
+                if ($mobTotal <= 0) {
+                    return null;
+                }
+
+                return $this->journalService->createEntryWithLines(
+                    company:          $company,
+                    date:             $invDate,
+                    entryDataFactory: fn (string $entryNumber): array => [
+                        'company_id'       => $invoice->company_id,
+                        'entry_number'     => $entryNumber,
+                        'entry_date'       => $invDate,
+                        'document_number'  => $docNumber . '-MOB',
+                        'document_type'    => 'invoice',
+                        'business_unit_id' => optional($armdUnit)->id,
+                        'description'      => 'Invoice ' . $docNumber . ' — mobilisasi alat berat (pendapatan Armada) — ' . optional($invoice->client)->name,
+                        'period_year'      => $invDate->year,
+                        'period_month'     => $invDate->month,
+                        'status'           => 'posted',
+                        'created_by'       => Auth::id() ?? $invoice->created_by,
+                        'posted_by'        => Auth::id() ?? $invoice->created_by,
+                        'posted_at'        => now(),
+                        'total_amount'     => $mobTotal,
+                        'source_type'      => $invoice->getMorphClass(),
+                        'source_id'        => $invoice->id,
+                    ],
+                    linesFactory: fn (JournalEntry $entry): array => [
+                        [
+                            'account_id'  => $receivable->id,
+                            'description' => 'Piutang mobilisasi dari ' . optional($invoice->client)->name,
+                            'debit'       => $mobTotal,
+                            'kredit'      => 0,
+                        ],
+                        ...$mobs->map(fn ($m) => [
+                            'account_id'  => $armdRevenue->id,
+                            'asset_id'    => $m->asset_id,
+                            'description' => ($m->asset ? '[' . $m->asset->asset_code . '] ' : '')
+                                . $m->jenisLabel() . ' ' . $m->alat_diangkut . ' (' . $m->tanggal->format('d/m') . ')',
+                            'debit'       => 0,
+                            'kredit'      => (float) $m->amount,
+                        ])->all(),
+                    ],
+                );
+            };
+
+            if ($mainAmount <= 0 && $mobTotal > 0) {
+                // Invoice hanya berisi mobilisasi → jurnal utamanya adalah bagian ARMD.
+                $invoiceNumber = str_starts_with((string) $invoice->invoice_number, 'DRAFT-')
+                    ? $this->assignUniqueInvoiceNumber($invoice, $company, $invDate)
+                    : $invoice->invoice_number;
+                $journal = $mobJournal($invoiceNumber);
+                $journal->update(['document_number' => $invoiceNumber]);
+                $invoice->update([
+                    'invoice_number'        => $invoiceNumber,
+                    'status'                => 'terbit',
+                    'journal_entry_id'      => $journal->id,
+                    'revenue_account_id'    => $armdRevenue->id,
+                    'receivable_account_id' => $receivable->id,
+                ]);
+                $invoice->refresh();
+                $this->sendInvoiceEmail($invoice);
+
+                return $invoice;
+            }
 
             // BUG-11: Refactor pakai createEntryWithLines yang sudah race-safe
             // (retry pada UniqueConstraintViolationException entry_number).
@@ -188,13 +315,13 @@ class InvoiceService
                     'created_by'       => Auth::id() ?? $invoice->created_by,
                     'posted_by'        => Auth::id() ?? $invoice->created_by,
                     'posted_at'        => now(),
-                    'total_amount'     => $invoice->amount,
+                    'total_amount'     => $mainAmount,
                 ],
                 linesFactory:     fn (JournalEntry $entry): array => [
                     [
                         'account_id'  => $receivable->id,
                         'description' => 'Piutang dari ' . optional($invoice->client)->name,
-                        'debit'       => $invoice->amount,
+                        'debit'       => $mainAmount,
                         'kredit'      => 0,
                     ],
                     [
@@ -202,7 +329,7 @@ class InvoiceService
                         'asset_id'    => $revenueAssetId,
                         'description' => 'Pendapatan dari invoice ' . $invoice->invoice_number,
                         'debit'       => 0,
-                        'kredit'      => $invoice->amount,
+                        'kredit'      => $mainAmount,
                     ],
                 ],
             );
@@ -215,6 +342,7 @@ class InvoiceService
                 $invoiceNumber = $this->assignUniqueInvoiceNumber($invoice, $company, $invDate);
                 $journal->update(['document_number' => $invoiceNumber]);
             }
+            $mobJournal($invoiceNumber);
 
             $invoice->update([
                 'invoice_number'        => $invoiceNumber,

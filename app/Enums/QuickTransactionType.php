@@ -124,10 +124,13 @@ enum QuickTransactionType: string
     public function allowedMethods(): array
     {
         return match ($this) {
+            // 'karyawan' = belum dibayar ke karyawan (gaji/uang jalan terutang, atau
+            // karyawan menalangi biaya) → jadi Hutang ke Karyawan di menu Hutang & Cicilan.
             self::BebanSolar, self::BebanUangJalan, self::BebanSparepart, self::BebanMob,
-            self::BebanSubkon, self::BebanKantor    => ['kas', 'bank', 'utang'],
+            self::BebanSubkon, self::BebanKantor    => ['kas', 'bank', 'utang', 'karyawan'],
 
-            self::BebanGaji, self::BebanRetribusi,
+            self::BebanGaji, self::BebanRetribusi   => ['kas', 'bank', 'karyawan'],
+
             self::PendapatanLain, self::BayarUtang,
             self::SetorModal, self::Prive           => ['kas', 'bank'],
 

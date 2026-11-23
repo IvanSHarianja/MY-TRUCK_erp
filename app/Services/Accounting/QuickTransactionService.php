@@ -48,6 +48,9 @@ class QuickTransactionService
         ?string $method = null,
         ?string $buktiTfPath = null,
         ?int $assetId = null,
+        ?int $employeeId = null,
+        ?CarbonInterface $dueDate = null,
+        ?array $allocations = null,
     ): JournalEntry {
         if ($amount <= 0) {
             throw ValidationException::withMessages([
@@ -107,6 +110,22 @@ class QuickTransactionService
                 ->where('company_id', $company->id)
                 ->where('code', 'UMUM')
                 ->first();
+        }
+
+        // === Belum dibayar ke karyawan → wajib pilih karyawan ===
+        $employee = null;
+        if ($resolvedMethod === 'karyawan') {
+            $employee = $employeeId
+                ? \App\Models\Employee::withoutGlobalScopes()->where('company_id', $company->id)->find($employeeId)
+                : null;
+            if (! $employee) {
+                throw ValidationException::withMessages([
+                    'employee_id' => 'Pilih karyawan yang belum dibayar / yang menalangi biaya ini.',
+                ]);
+            }
+            if ($dueDate && Carbon::parse($dueDate)->lt($txDate)) {
+                throw ValidationException::withMessages(['due_date' => 'Tanggal rencana bayar tidak boleh sebelum tanggal transaksi.']);
+            }
         }
 
         // === Unit (aset) untuk Laba Rugi per Unit & Biaya Standar vs Aktual ===
@@ -211,9 +230,16 @@ class QuickTransactionService
         // Sama dengan jurnal maintenance: "[DT-001] ..." supaya terbaca di Buku Besar.
         $lineDesc = $asset ? '[' . $asset->asset_code . '] ' . $desc : $desc;
 
+        // Satu nota untuk beberapa unit: baris beban per unit, total = nominal.
+        $allocLines = $this->allocationLines($company, $type, $allocations, $amount, $desc);
+
         // Race-safe: createEntryWithLines retry pada unique constraint violation
         // bila entry_number bentrok dengan request concurrent.
-        return $this->journalService->createEntryWithLines(
+        return \Illuminate\Support\Facades\DB::transaction(function () use (
+            $company, $type, $txDate, $businessUnit, $desc, $amount, $buktiTfPath, $drAccountId, $crAccountId,
+            $asset, $lineDesc, $allocLines, $employee, $counterAccount, $dueDate,
+        ) {
+        $journal = $this->journalService->createEntryWithLines(
             company: $company,
             date: $txDate,
             entryDataFactory: fn(string $entryNumber): array => [
@@ -234,22 +260,94 @@ class QuickTransactionService
                 'bukti_tf_path' => $buktiTfPath,
             ],
             linesFactory: fn(JournalEntry $entry): array => [
-                [
-                    'account_id' => $drAccountId,
-                    // Hanya sisi beban yang ditandai unit (kas bukan biaya unit).
-                    'asset_id' => $asset?->id,
-                    'description' => $lineDesc,
-                    'debit' => $amount,
-                    'kredit' => 0,
-                ],
+                ...($allocLines !== null
+                    ? array_map(fn ($l) => $l + ['account_id' => $drAccountId, 'kredit' => 0], $allocLines)
+                    : [[
+                        'account_id' => $drAccountId,
+                        // Hanya sisi beban yang ditandai unit (kas bukan biaya unit).
+                        'asset_id' => $asset?->id,
+                        'description' => $lineDesc,
+                        'debit' => $amount,
+                        'kredit' => 0,
+                    ]]),
                 [
                     'account_id' => $crAccountId,
-                    'description' => $desc,
+                    'description' => $employee ? "{$desc} — belum dibayar ke {$employee->name}" : $desc,
                     'debit' => 0,
                     'kredit' => $amount,
                 ],
             ],
         );
+
+        if ($employee) {
+            // Muncul di Hutang & Cicilan (jenis Karyawan) dan dibayar dari sana.
+            app(DebtService::class)->create($company, \App\Models\User::findOrFail(Auth::id() ?? $journal->created_by), [
+                'jenis'               => 'karyawan',
+                'kreditur'            => $employee->name,
+                'employee_id'         => $employee->id,
+                'payable_account_id'  => $counterAccount->id,
+                'pokok'               => $amount,
+                'tenor_bulan'         => 1,
+                'tanggal_mulai'       => $txDate,
+                'jatuh_tempo_pertama' => $dueDate ? Carbon::parse($dueDate) : $txDate,
+                'source_type'         => $journal->getMorphClass(),
+                'source_id'           => $journal->id,
+                'notes'               => "{$desc} ({$journal->document_number})",
+            ]);
+        }
+
+        return $journal;
+        });
+    }
+
+    /**
+     * Rincian per unit untuk satu nota (mis. 1 invoice sparepart untuk beberapa
+     * armada). Null bila tidak dipakai.
+     *
+     * @param  array<int, array{asset_id:mixed, amount:mixed, note?:?string}>|null  $allocations
+     * @return list<array{asset_id:int, description:string, debit:float}>|null
+     */
+    private function allocationLines(Company $company, QuickTransactionType $type, ?array $allocations, float $amount, string $desc): ?array
+    {
+        $rows = collect($allocations ?? [])->filter(fn ($r) => ! empty($r['asset_id']) || (float) ($r['amount'] ?? 0) > 0)->values();
+        if ($rows->isEmpty()) {
+            return null;
+        }
+        if (! $type->allowsAsset()) {
+            throw ValidationException::withMessages(['allocations' => "Transaksi {$type->label()} tidak dibagi per unit."]);
+        }
+
+        $assets = \App\Models\Asset::withoutGlobalScopes()->where('company_id', $company->id)
+            ->whereIn('id', $rows->pluck('asset_id')->filter()->all())->get()->keyBy('id');
+
+        $lines = $rows->map(function ($r, $i) use ($assets, $desc) {
+            $n = $i + 1;
+            $asset = $assets->get((int) ($r['asset_id'] ?? 0));
+            if (! $asset) {
+                throw ValidationException::withMessages(['allocations' => "Baris {$n}: pilih unit."]);
+            }
+            $amt = round((float) ($r['amount'] ?? 0), 2);
+            if ($amt <= 0) {
+                throw ValidationException::withMessages(['allocations' => "Baris {$n}: nominal harus lebih dari 0."]);
+            }
+            $note = trim((string) ($r['note'] ?? ''));
+
+            return [
+                'asset_id'    => $asset->id,
+                'description' => '[' . $asset->asset_code . '] ' . ($note !== '' ? $note : $desc),
+                'debit'       => $amt,
+            ];
+        })->all();
+
+        $total = array_sum(array_column($lines, 'debit'));
+        if (abs($total - $amount) >= 0.01) {
+            throw ValidationException::withMessages(['allocations' => sprintf(
+                'Total rincian per unit (Rp %s) harus sama dengan nominal (Rp %s).',
+                number_format($total, 0, ',', '.'), number_format($amount, 0, ',', '.'),
+            )]);
+        }
+
+        return $lines;
     }
 
     /**
@@ -304,6 +402,13 @@ class QuickTransactionService
                 ->where('category', 'kewajiban')
                 ->where('sub_category', 'kewajiban_lancar')
                 ->where('code', 'like', '2211%')
+                ->orderBy('code')
+                ->get(),
+
+            // Utang ke karyawan: kewajiban lancar (Utang Gaji / Utang Lain-lain).
+            'karyawan' => $query
+                ->where('category', 'kewajiban')
+                ->where('sub_category', 'kewajiban_lancar')
                 ->orderBy('code')
                 ->get(),
 

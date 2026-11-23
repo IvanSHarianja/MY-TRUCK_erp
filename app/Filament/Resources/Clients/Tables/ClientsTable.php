@@ -30,6 +30,10 @@ class ClientsTable
                 TextColumn::make('phone')
                     ->label('Telepon')
                     ->toggleable(),
+                TextColumn::make('termin_bayar_hari')
+                    ->label('Termin')
+                    ->suffix(' hari')
+                    ->sortable(),
                 TextColumn::make('npwp')
                     ->label('NPWP')
                     ->toggleable(isToggledHiddenByDefault: true),

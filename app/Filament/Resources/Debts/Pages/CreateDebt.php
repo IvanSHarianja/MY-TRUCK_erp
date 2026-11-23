@@ -18,6 +18,14 @@ class CreateDebt extends CreateRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        // Jadwal yang tidak diubah sama sekali = jadwal otomatis → simpan dengan
+        // cara hitung bunga aslinya (persen / nominal), bukan "diisi per cicilan".
+        if (empty($data['jadwal']) || $this->isUnchangedSchedule($data)) {
+            unset($data['jadwal']);
+        } else {
+            $data['jadwal'] = array_values($data['jadwal']);
+        }
+
         try {
             return app(DebtService::class)->create(Filament::getTenant(), auth()->user(), $data);
         } catch (ValidationException $e) {
@@ -25,6 +33,31 @@ class CreateDebt extends CreateRecord
                 ->body(collect($e->errors())->flatten()->implode(' '))->send();
             $this->halt();
         }
+    }
+
+    private function isUnchangedSchedule(array $data): bool
+    {
+        $num = fn ($v) => (float) (app(\App\Services\Import\AssetImportService::class)->money($v) ?? 0);
+        $tenor = (int) ($data['tenor_bulan'] ?? 0);
+        if ($tenor < 1 || $tenor > 360 || empty($data['jatuh_tempo_pertama'])) {
+            return false;
+        }
+        $nominal = ($data['bunga_mode'] ?? 'persen') === 'nominal' ? $num($data['bunga_nominal'] ?? 0) : null;
+        $auto = app(DebtService::class)->schedule($num($data['pokok'] ?? 0), (float) ($data['bunga_pct'] ?? 0), $tenor,
+            \Illuminate\Support\Carbon::parse($data['jatuh_tempo_pertama']), $nominal);
+        $rows = array_values($data['jadwal']);
+        if (count($rows) !== count($auto)) {
+            return false;
+        }
+        foreach ($auto as $i => $a) {
+            $r = $rows[$i];
+            if (\Illuminate\Support\Carbon::parse($r['due_date'] ?? null)->toDateString() !== $a['due_date']
+                || abs($num($r['pokok'] ?? 0) - $a['pokok']) >= 1 || abs($num($r['bunga'] ?? 0) - $a['bunga']) >= 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function getCreatedNotificationTitle(): ?string

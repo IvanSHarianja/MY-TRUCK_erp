@@ -77,6 +77,23 @@ class RentalContract extends Model
         return $this->hasMany(RentalLog::class);
     }
 
+    /** Mobilisasi alat berat (truk self loader) — ikut invoice rental, pendapatan ARMD. */
+    public function mobilizations(): HasMany
+    {
+        return $this->hasMany(ArmadaMobilization::class, 'rental_contract_id');
+    }
+
+    /** Nilai mobilisasi yang belum ditagih. */
+    public function unbilledMobilizationTotal(): float
+    {
+        return (float) $this->mobilizations()->whereNull('invoice_id')->sum('amount');
+    }
+
+    public function hasUnbilledMobilization(): bool
+    {
+        return $this->mobilizations()->whereNull('invoice_id')->exists();
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -166,6 +183,12 @@ class RentalContract extends Model
 
             $totalJam = (float) $contract->rentalLogs()->sum('jam_kerja');
             $unbilledJam = round(max(0, $totalJam - (float) $contract->billed_jam), 2);
+
+            if ($unbilledJam <= 0 && $contract->hasUnbilledMobilization()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => "Kontrak {$contract->contract_number} tidak bisa diselesaikan: masih ada mobilisasi alat berat yang belum ditagih.",
+                ]);
+            }
 
             if ($unbilledJam > 0) {
                 throw \Illuminate\Validation\ValidationException::withMessages([

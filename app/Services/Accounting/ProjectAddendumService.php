@@ -99,7 +99,7 @@ class ProjectAddendumService
                 'company_id'       => $company->id,
                 'invoice_number'   => 'DRAFT-' . now()->format('ymdHisu'),
                 'invoice_date'     => $date,
-                'due_date'         => $date->copy()->addDays(30),
+                'due_date'         => \App\Models\Client::dueDateFor($project->client_id, $date),
                 'client_id'        => $project->client_id,
                 'business_unit_id' => optional($bong)->id,
                 'description'      => "Pekerjaan tambah {$locked->addendum_number}: {$locked->uraian} — {$project->project_number} {$project->name}",

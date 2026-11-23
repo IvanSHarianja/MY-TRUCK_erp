@@ -85,15 +85,24 @@ class RentalContractService
 
             $totalUnbilledJam = round((float) $unbilledLogs->sum('jam_kerja'), 2);
 
-            if ($totalUnbilledJam <= 0) {
+            // Mobilisasi alat berat ikut invoice ini (pendapatannya ke ARMD — lihat InvoiceService::issue).
+            $unbilledMobs = \App\Models\ArmadaMobilization::withoutGlobalScopes()
+                ->where('rental_contract_id', $contract->id)
+                ->whereNull('invoice_id')
+                ->lockForUpdate()
+                ->orderBy('tanggal')
+                ->get();
+
+            if ($totalUnbilledJam <= 0 && $unbilledMobs->isEmpty()) {
                 throw ValidationException::withMessages([
-                    'jam' => "Tidak ada jam kerja belum ditagih di kontrak {$contract->contract_number}.",
+                    'jam' => "Tidak ada jam kerja maupun mobilisasi alat yang belum ditagih di kontrak {$contract->contract_number}.",
                 ]);
             }
 
             $contract = $lockedContract; // Ganti reference
             // Setiap log ditagih dengan tarif yang terkunci saat log diinput.
-            $amount = round((float) $unbilledLogs->sum(fn ($l) => (float) $l->jam_kerja * $l->effectiveTarif($contract)), 2);
+            $amount = round((float) $unbilledLogs->sum(fn ($l) => (float) $l->jam_kerja * $l->effectiveTarif($contract)), 2)
+                + round((float) $unbilledMobs->sum('amount'), 2);
             $rincian = $unbilledLogs
                 ->groupBy(fn ($l) => (string) $l->effectiveTarif($contract))
                 ->sortBy(fn ($g, $tarif) => (float) $tarif)   // urut angka, bukan teks
@@ -105,15 +114,15 @@ class RentalContractService
                 'company_id'       => $contract->company_id,
                 'invoice_number'   => 'DRAFT-' . now()->format('ymdHisu'),
                 'invoice_date'     => $invDate,
-                'due_date'         => $invDate->copy()->addDays(30),
+                'due_date'         => \App\Models\Client::dueDateFor($contract->client_id, $invDate),
                 'client_id'        => $contract->client_id,
                 'business_unit_id' => optional($rentUnit)->id,
-                'description'      => sprintf(
-                    'Sewa %s — %s (%s)',
-                    optional($contract->asset)->asset_code . ' ' . optional($contract->asset)->name,
-                    $rincian,
-                    $contract->contract_number,
-                ),
+                'description'      => implode('; ', array_filter([
+                    $rincian !== '' ? sprintf('Sewa %s — %s', optional($contract->asset)->asset_code . ' ' . optional($contract->asset)->name, $rincian) : null,
+                    $unbilledMobs->isNotEmpty() ? 'Mobilisasi alat: ' . $unbilledMobs
+                        ->map(fn ($m) => "{$m->jenisLabel()} {$m->alat_diangkut} ({$m->tanggal->format('d/m')}) Rp " . number_format((float) $m->amount, 0, ',', '.'))
+                        ->implode(', ') : null,
+                ])) . " ({$contract->contract_number})",
                 'amount'           => $amount,
                 'paid_amount'      => 0,
                 'status'           => 'draft',
@@ -127,13 +136,16 @@ class RentalContractService
             $unbilledLogs->each(function ($log) use ($invoice) {
                 $log->update(['invoice_id' => $invoice->id]);
             });
+            $unbilledMobs->each(fn ($m) => $m->update(['invoice_id' => $invoice->id]));
 
             $invoice = $this->invoiceService->issue($invoice);
 
             // BUG-05: Atomic increment (bukan read-modify-write)
-            \App\Models\RentalContract::withoutGlobalScopes()
-                ->where('id', $contract->id)
-                ->increment('billed_jam', $totalUnbilledJam);
+            if ($totalUnbilledJam > 0) {
+                \App\Models\RentalContract::withoutGlobalScopes()
+                    ->where('id', $contract->id)
+                    ->increment('billed_jam', $totalUnbilledJam);
+            }
 
             return $invoice;
         });
@@ -153,6 +165,11 @@ class RentalContractService
         if ($contract->unbilled_jam > 0) {
             throw ValidationException::withMessages([
                 'jam' => "Masih ada {$contract->unbilled_jam} jam belum ditagih. Tagih dulu sebelum tutup kontrak.",
+            ]);
+        }
+        if ($contract->hasUnbilledMobilization()) {
+            throw ValidationException::withMessages([
+                'jam' => 'Masih ada mobilisasi alat berat yang belum ditagih. Tagih dulu sebelum tutup kontrak.',
             ]);
         }
 

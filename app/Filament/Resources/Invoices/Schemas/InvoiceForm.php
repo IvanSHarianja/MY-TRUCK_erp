@@ -15,6 +15,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 
@@ -37,7 +38,11 @@ class InvoiceForm
                             ->label('Tanggal Invoice')
                             ->required()
                             ->default(now())
-                            ->native(false),
+                            ->native(false)
+                            ->live()
+                            ->afterStateUpdated(fn ($state, Get $get, Set $set) => $state && $get('client_id')
+                                ? $set('due_date', \App\Models\Client::dueDateFor((int) $get('client_id'), $state)->toDateString())
+                                : null),
 
                         DatePicker::make('due_date')
                             ->label('Jatuh Tempo')
@@ -50,7 +55,12 @@ class InvoiceForm
                             ->getOptionLabelFromRecordUsing(fn($record) => "[{$record->code}] {$record->name}")
                             ->searchable()
                             ->preload()
-                            ->required(),
+                            ->required()
+                            ->live()
+                            // Jatuh tempo mengikuti termin bayar klien (bisa diubah manual).
+                            ->afterStateUpdated(fn ($state, Get $get, Set $set) => $state
+                                ? $set('due_date', \App\Models\Client::dueDateFor((int) $state, $get('invoice_date') ?: now())->toDateString())
+                                : null),
 
                         Select::make('business_unit_id')
                             ->label('Lini Bisnis')

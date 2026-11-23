@@ -19,21 +19,29 @@ class Debt extends Model
     public const JENIS = [
         'bank'    => 'Pinjaman Bank',
         'leasing' => 'Leasing',
-        'vendor'  => 'Hutang Vendor',
-        'lainnya' => 'Lainnya',
+        'vendor'   => 'Hutang Vendor',
+        'karyawan' => 'Hutang ke Karyawan',
+        'lainnya'  => 'Lainnya',
+    ];
+
+    public const BUNGA_MODE = [
+        'persen'  => 'Persen flat / tahun',
+        'nominal' => 'Nominal Rp / bulan',
+        'manual'  => 'Diisi per cicilan',
     ];
 
     public const STATUS = ['aktif' => 'Berjalan', 'lunas' => 'Lunas'];
 
     protected $fillable = [
-        'company_id', 'debt_number', 'jenis', 'kreditur', 'vendor_id', 'payable_account_id',
-        'pokok', 'bunga_pct', 'tenor_bulan', 'tanggal_mulai', 'jatuh_tempo_pertama', 'status',
+        'company_id', 'debt_number', 'jenis', 'kreditur', 'vendor_id', 'employee_id', 'payable_account_id',
+        'pokok', 'bunga_pct', 'bunga_mode', 'bunga_nominal', 'tenor_bulan', 'tanggal_mulai', 'jatuh_tempo_pertama', 'status',
         'disbursement_journal_id', 'source_type', 'source_id', 'notes', 'created_by',
     ];
 
     protected $casts = [
         'pokok'               => 'integer',
         'bunga_pct'           => 'float',
+        'bunga_nominal'       => 'integer',
         'tenor_bulan'         => 'integer',
         'tanggal_mulai'       => 'date',
         'jatuh_tempo_pertama' => 'date',
@@ -48,6 +56,7 @@ class Debt extends Model
     }
 
     public function vendor(): BelongsTo { return $this->belongsTo(Vendor::class); }
+    public function employee(): BelongsTo { return $this->belongsTo(Employee::class); }
     public function payableAccount(): BelongsTo { return $this->belongsTo(Account::class, 'payable_account_id'); }
     public function installments(): HasMany { return $this->hasMany(DebtInstallment::class)->orderBy('ke'); }
 

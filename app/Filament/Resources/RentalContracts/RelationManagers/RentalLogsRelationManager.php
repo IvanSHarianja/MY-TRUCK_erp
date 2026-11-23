@@ -47,6 +47,18 @@ class RentalLogsRelationManager extends RelationManager
                     ->default(now())
                     ->native(false)
                     ->live(onBlur: true)  // trigger revalidate hm_awal saat tanggal berubah
+                    // Log baru: HM Awal ikut HM Akhir terakhir unit s/d tanggal ini.
+                    ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($assetId) {
+                        if ($operation !== 'create' || ! $state) {
+                            return;
+                        }
+                        $last = RentalLog::lastHmAkhir($assetId, $state);
+                        if ($last !== null) {
+                            $set('hm_awal', $last);
+                            $akhir = (float) ($get('hm_akhir') ?? 0);
+                            $set('jam_kerja', $akhir > $last ? round($akhir - $last, 2) : null);
+                        }
+                    })
                     ->columnSpan(1),
 
                 Select::make('operator_id')
@@ -72,6 +84,13 @@ class RentalLogsRelationManager extends RelationManager
                     ->numeric()
                     ->step(0.1)
                     ->placeholder('contoh: 4864.0')
+                    // Otomatis = HM Akhir terakhir alat ini (dari log mana pun, lintas kontrak).
+                    ->default(fn () => RentalLog::lastHmAkhir($assetId, now()))
+                    ->helperText(fn (string $operation): ?string => $operation === 'create'
+                        ? (RentalLog::lastHmAkhir($assetId) !== null
+                            ? 'Terisi otomatis dari HM Akhir terakhir alat ini — cukup isi HM Akhir. Ubah hanya bila alat sempat jalan di luar log (HM lebih besar).'
+                            : 'Log pertama alat ini — isi HM sesuai meter.')
+                        : null)
                     ->live(onBlur: true)
                     // BUG-34: recalc jam_kerja saat hm_awal berubah juga
                     // (sebelumnya cuma di hm_akhir).

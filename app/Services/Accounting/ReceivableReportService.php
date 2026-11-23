@@ -39,7 +39,7 @@ class ReceivableReportService
             ->when($clientId, fn ($q) => $q->where('i.client_id', $clientId))
             ->orderBy('c.name')->orderBy('i.invoice_date')->orderBy('i.id')
             ->select('i.id', 'i.invoice_number', 'i.invoice_date', 'i.due_date', 'i.amount', 'i.description',
-                'i.client_id', 'c.code as client_code', 'c.name as client_name', 'bu.code as lini')
+                'i.client_id', 'c.code as client_code', 'c.name as client_name', 'c.termin_bayar_hari', 'bu.code as lini')
             ->get();
 
         $payments = $this->validPayments($companyId, $until)
@@ -89,6 +89,12 @@ class ReceivableReportService
                     'client_id'      => $first->client_id,
                     'client_code'    => $first->client_code,
                     'client_name'    => $first->client_name,
+                    'termin'         => $first->termin_bayar_hari !== null ? (int) $first->termin_bayar_hari : null,
+                    // Jatuh tempo terdekat dari invoice yang belum lunas (yang paling dulu harus ditagih).
+                    'next_due'       => $open->min('due'),
+                    'next_due_sisa'  => $open->isNotEmpty()
+                        ? round((float) $open->filter(fn ($i) => $i->due->equalTo($open->min('due')))->sum('sisa'), 2)
+                        : 0.0,
                     'total_sisa'     => round((float) $open->sum('sisa'), 2),
                     'jumlah_invoice' => $open->count(),
                     'telat_maks'     => (int) $open->max('days_late'),

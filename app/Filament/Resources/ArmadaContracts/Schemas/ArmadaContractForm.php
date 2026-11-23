@@ -93,7 +93,7 @@ class ArmadaContractForm
                     ]),
 
                 Section::make('Tipe Kontrak & Biaya Operasional')
-                    ->description('Tentukan siapa yang menanggung BBM & supir. Untuk All In / Semi, isi standar biaya per rit & per hari — nanti auto-terpakai di jurnal setiap log ritase.')
+                    ->description('Tentukan siapa yang menanggung BBM & supir. Untuk All In / Semi, standar biaya per rit & per hari boleh diisi sebagai pembanding (laporan Biaya Standar vs Aktual) — semuanya opsional dan tidak dijurnal.')
                     ->columns(2)
                     ->schema([
                         Select::make('tipe_kontrak')
@@ -117,13 +117,12 @@ class ArmadaContractForm
                     ->visible(fn (Get $get): bool => self::includesBbm($get))
                     ->schema([
                         TextInput::make('bbm_liter_per_rit')
-                            ->label('Konsumsi BBM per Rit')
+                            ->label('Konsumsi BBM per Rit (opsional)')
                             ->numeric()
                             ->step(0.1)
                             ->minValue(0.1)
                             ->suffix('L/rit')
-                            ->placeholder('contoh: 15')
-                            ->required(fn (Get $get): bool => self::includesBbm($get)),
+                            ->placeholder('contoh: 15'),
 
                         TextInput::make('harga_bbm_per_liter')
                             ->label('Harga BBM (Rp/liter)')
@@ -138,19 +137,17 @@ class ArmadaContractForm
                     ->visible(fn (Get $get): bool => self::includesOperator($get))
                     ->schema([
                         TextInput::make('gaji_supir_per_hari')
-                            ->label('Gaji Supir per Hari')
+                            ->label('Gaji Supir per Hari (opsional)')
                             ->rupiah()
-                            ->placeholder('contoh: 200000')
-                            ->required(fn (Get $get): bool => self::includesOperator($get)),
+                            ->placeholder('contoh: 200000'),
 
                         TextInput::make('uang_makan_per_hari')
-                            ->label('Uang Makan per Hari')
+                            ->label('Uang Makan per Hari (opsional)')
                             ->rupiah()
-                            ->placeholder('contoh: 50000')
-                            ->required(fn (Get $get): bool => self::includesOperator($get)),
+                            ->placeholder('contoh: 50000'),
 
                         TextInput::make('uang_jalan_per_rit')
-                            ->label('Uang Jalan per Rit')
+                            ->label('Uang Jalan per Rit (opsional)')
                             ->rupiah()
                             ->placeholder('contoh: 25000')
                             ->helperText('Biaya tol/parkir/dsb per trip. Opsional.'),
