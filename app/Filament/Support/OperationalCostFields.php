@@ -114,6 +114,78 @@ class OperationalCostFields
         ];
     }
 
+    /**
+     * Aksi baris "Biaya Operasional" — mengajukan / mengubah biaya log TANPA
+     * mengedit log-nya. Dipakai juga untuk log yang sudah ditagih ke klien (form
+     * Edit log terkunci) dan log lama yang dibuat sebelum menu Biaya Operasional ada.
+     *
+     * @param list<string> $components
+     */
+    public static function action(array $components): \Filament\Actions\Action
+    {
+        return \Filament\Actions\Action::make('biaya_operasional')
+            ->label(fn (Model $record) => self::requestFor($record) ? 'Biaya Operasional' : 'Ajukan Biaya')
+            ->icon(\Filament\Support\Icons\Heroicon::OutlinedBanknotes)
+            ->color(fn (Model $record) => self::requestFor($record) ? 'gray' : 'warning')
+            ->authorize(fn () => auth()->user()?->canCurrent(\App\Enums\Permission::OperationalManage) ?? false)
+            // Log lama yang biayanya sudah dijurnal otomatis (BBK-RT / BBK-RL) tidak diajukan lagi.
+            ->visible(fn (Model $record) => ! $record->journal_entry_id)
+            ->modalHeading('Biaya yang harus dibayar keuangan')
+            ->modalDescription(fn (Model $record) => self::processed($record)
+                ? 'Biaya ini sudah diproses keuangan (' . OperationalCostRequest::STATUS[self::requestFor($record)->status] . '). Untuk mengubah, minta keuangan Batal Bayar di menu Biaya Operasional.'
+                : 'Diajukan ke menu Biaya Operasional untuk dibayar keuangan. Terisi dari standar kontrak bila belum pernah diajukan.')
+            ->fillForm(function (Model $record) {
+                if (self::requestFor($record)) {
+                    return self::fillFromRecord([], $record);
+                }
+                return collect(self::logDefaults($record))
+                    ->mapWithKeys(fn ($v, $k) => ["biaya_{$k}" => $v > 0 ? (int) $v : null])->all();
+            })
+            ->schema([self::section($components)])
+            ->modalSubmitAction(fn ($action, Model $record) => self::processed($record) ? false : $action)
+            ->action(function (Model $record, array $data) {
+                [, $amounts] = self::split($data);
+                try {
+                    app(OperationalCostRequestService::class)->syncFromLog($record, $amounts ?? [], auth()->user());
+                } catch (\Illuminate\Validation\ValidationException $e) {
+                    \Filament\Notifications\Notification::make()->danger()->title('Gagal menyimpan biaya')
+                        ->body(collect($e->errors())->flatten()->implode(' '))->send();
+
+                    return;
+                }
+                \Filament\Notifications\Notification::make()->success()
+                    ->title(self::requestFor($record) ? 'Biaya diajukan ke keuangan' : 'Tidak ada biaya diajukan')->send();
+            });
+    }
+
+    /**
+     * Biaya default untuk log yang SUDAH ada: standar kontrak × pemakaian log,
+     * ditimpa angka "biaya hari ini berbeda" yang dulu diisi di log (override_biaya).
+     *
+     * @return array<string, float>
+     */
+    public static function logDefaults(Model $log): array
+    {
+        $contract = $log instanceof RitLog ? $log->armadaContract : ($log instanceof RentalLog ? $log->rentalContract : null);
+        if (! $contract) {
+            return [];
+        }
+        $d = self::defaults($contract, $log->only(['rit_count', 'hari_kerja', 'jam_kerja']));
+
+        if ($log->override_biaya) {
+            $over = $log instanceof RitLog
+                ? ['uang_jalan' => $log->uang_jalan_supir, 'makan' => $log->uang_makan_supir, 'premi' => $log->premi_supir]
+                : ['makan' => $log->uang_makan_operator, 'premi' => $log->premi_operator];
+            foreach ($over as $k => $v) {
+                if ($v !== null) {
+                    $d[$k] = round((float) $v);
+                }
+            }
+        }
+
+        return $d;
+    }
+
     /** Untuk EditAction::mutateRecordDataUsing — isi field dari pengajuan yang ada. */
     public static function fillFromRecord(array $data, Model $record): array
     {

@@ -199,4 +199,59 @@ class OperationalCostRequestTest extends TestCase
         Livewire::test(ListOperationalCosts::class)->filterTable('status', 'dibayar')
             ->assertActionVisible(TestAction::make('lihat_bukti')->table($req));
     }
+
+    /** Log lama (dibuat sebelum menu ini ada), sudah ditagih ke klien — Edit terkunci. */
+    private function oldInvoicedLog(): RitLog
+    {
+        $log = RitLog::create(['company_id' => $this->company->id, 'armada_contract_id' => $this->contract->id, 'asset_id' => $this->truck->id,
+            'driver_id' => $this->budi->id, 'log_date' => '2026-11-18', 'rit_count' => 3, 'created_by' => $this->owner->id]);
+        app(\App\Services\Accounting\ArmadaContractService::class)->tagih($this->contract->fresh(), \Illuminate\Support\Carbon::parse('2026-11-20'));
+
+        return $log->fresh();
+    }
+
+    public function test_log_yang_sudah_ditagih_bisa_ajukan_biaya_lewat_aksi_baris(): void
+    {
+        $log = $this->oldInvoicedLog();
+        $this->assertNotNull($log->invoice_id);
+
+        $this->rm()
+            ->assertActionHidden(TestAction::make('edit')->table($log))
+            ->assertActionVisible(TestAction::make('biaya_operasional')->table($log))
+            // Default = standar kontrak × 3 rit: gaji 150rb, makan 50rb, uang jalan 120rb, premi 30rb.
+            ->mountAction(TestAction::make('biaya_operasional')->table($log))
+            ->assertSchemaStateSet(['biaya_uang_jalan' => '120000', 'biaya_premi' => '30000'], 'mountedActionSchema0')
+            ->setActionData(['biaya_uang_jalan' => 100_000])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $req = OperationalCostRequest::sole();
+        $this->assertSame('menunggu', $req->status);
+        $this->assertEquals(100_000, $req->uang_jalan);
+        $this->assertEquals(150_000 + 50_000 + 100_000 + 30_000, $req->total);
+    }
+
+    public function test_perintah_isi_log_lama(): void
+    {
+        $this->oldInvoicedLog();
+        // Log lama dengan jurnal biaya standar otomatis (BBK-RT) — dilewati kecuali --ganti-jurnal-lama.
+        $legacyLog = RitLog::create(['company_id' => $this->company->id, 'armada_contract_id' => $this->contract->id, 'asset_id' => $this->truck->id,
+            'driver_id' => $this->budi->id, 'log_date' => '2026-11-19', 'rit_count' => 1, 'created_by' => $this->owner->id]);
+        $bbk = app(JournalService::class)->post($this->makeJournalEntry($this->company, [
+            ['account_id' => $this->postableAccount($this->company, '552200')->id, 'debit' => 200_000, 'kredit' => 0],
+            ['account_id' => $this->bank->id, 'debit' => 0, 'kredit' => 200_000],
+        ], ['document_number' => 'BBK-RT-' . $legacyLog->id, 'document_type' => 'bkk'], \Illuminate\Support\Carbon::parse('2026-11-19')));
+        RitLog::withoutEvents(fn () => $legacyLog->update(['journal_entry_id' => $bbk->id]));
+
+        $this->artisan('biaya-operasional:isi-log-lama', ['--dari' => '2026-11-01'])->assertSuccessful();
+        $this->assertSame(0, OperationalCostRequest::count(), 'pratinjau tidak menyimpan');
+
+        $this->artisan('biaya-operasional:isi-log-lama', ['--dari' => '2026-11-01', '--simpan' => true])->assertSuccessful();
+        $this->assertSame(1, OperationalCostRequest::count(), 'log dengan jurnal BBK lama dilewati');
+
+        $this->artisan('biaya-operasional:isi-log-lama', ['--dari' => '2026-11-01', '--simpan' => true, '--ganti-jurnal-lama' => true])->assertSuccessful();
+        $this->assertSame(2, OperationalCostRequest::count());
+        $this->assertSame('void', $bbk->fresh()->status, 'biaya standar lama di-void, diganti pengajuan');
+        $this->assertNull($legacyLog->fresh()->journal_entry_id);
+    }
 }

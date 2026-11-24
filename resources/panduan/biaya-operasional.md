@@ -7,6 +7,8 @@ Saat admin menginput **ritase** atau **jam kerja**, bagian **Biaya yang harus di
 - **Solar**: isi hanya bila solar dibeli tunai oleh supir/operator. Solar dari depo / voucher tidak diisi di sini.
 - Biaya ini **belum dijurnal** — baru masuk Laba Rugi setelah keuangan membayarnya.
 - Log yang biayanya sudah dibayar tidak bisa diubah nominal / unitnya atau dihapus sampai keuangan membatalkan pembayarannya.
+- **Log yang sudah ditagih atau log lama** (dibuat sebelum menu ini ada): form Edit-nya terkunci, jadi pakai tombol **Ajukan Biaya** / **Biaya Operasional** di baris log. Isiannya terisi dari standar kontrak; ubah lalu simpan — biaya langsung masuk menu ini. Log lama yang dulu biayanya sudah dijurnal otomatis (No. Bukti *BBK-RT / BBK-RL*) tidak memunculkan tombol ini supaya biaya tidak terhitung dua kali.
+- Banyak log lama sekaligus: admin sistem bisa menjalankan perintah `php artisan biaya-operasional:isi-log-lama --dari=YYYY-MM-DD` (pratinjau), lalu tambah `--simpan`. Opsi `--ganti-jurnal-lama` mem-void jurnal BBK-RT/BBK-RL lama (periode harus masih terbuka) dan menggantinya dengan pengajuan.
 
 ### Membayar
 

@@ -207,6 +207,8 @@ class RitLogsRelationManager extends RelationManager
             ])
             ->recordActions([
                 Action::make('lihat_bukti')->liatBukti(),
+                // Ajukan / lihat biaya — juga untuk log yang sudah ditagih (Edit terkunci).
+                \App\Filament\Support\OperationalCostFields::action(['gaji', 'makan', 'uang_jalan', 'premi', 'solar']),
 
                 EditAction::make()
                     ->visible(fn ($record): bool => $record->invoice_id === null)
