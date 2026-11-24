@@ -78,8 +78,17 @@ class MaterialForm
                         'kg'  => 'Kilogram',
                         'rit' => 'Rit / Truk',
                         'pcs' => 'Pcs / Unit',
+                        'liter' => 'Liter',
+                        'set' => 'Set',
                     ])
                     ->native(false),
+
+                TextInput::make('stok_minimum')
+                    ->label('Stok Minimum (peringatan)')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(0.01)
+                    ->helperText('Bila stok ≤ angka ini, material ditandai "menipis" di daftar Material. Kosongkan bila tidak perlu (stok 0 tetap ditandai habis).'),
 
                 Toggle::make('is_active')
                     ->label('Aktif')

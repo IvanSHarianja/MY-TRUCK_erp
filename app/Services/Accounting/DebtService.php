@@ -149,7 +149,7 @@ class DebtService
                     "Pencairan {$debt->debt_number} — {$kreditur}", $user->id, [
                         ['account_id' => $cash->id, 'description' => "Dana pinjaman dari {$kreditur}", 'debit' => $pokok, 'kredit' => 0],
                         ['account_id' => $payable->id, 'description' => "Hutang {$debt->debt_number}", 'debit' => 0, 'kredit' => $pokok],
-                    ]);
+                    ], $data['bukti_tf_path'] ?? null);
                 $debt->update(['disbursement_journal_id' => $journal->id]);
             }
 
@@ -296,7 +296,7 @@ class DebtService
     }
 
     /**
-     * @param array{paid_date:mixed, cash_account_id:int, bunga?:mixed, denda?:mixed} $data
+     * @param array{paid_date:mixed, cash_account_id:int, bunga?:mixed, denda?:mixed, bukti_tf_path?:?string} $data
      */
     public function pay(DebtInstallment $installment, User $user, array $data): DebtInstallment
     {
@@ -316,7 +316,7 @@ class DebtService
                 ?? throw ValidationException::withMessages(['bunga' => 'Akun Beban Bunga (peran "opex_bunga" / kode 552700) belum ada di Daftar Akun.']);
         }
 
-        return DB::transaction(function () use ($installment, $company, $user, $cash, $date, $bunga, $denda, $bebanBunga) {
+        return DB::transaction(function () use ($installment, $company, $user, $cash, $date, $bunga, $denda, $bebanBunga, $data) {
             // Kunci hutang dulu (urutan sama dgn delete): bayar dua cicilan terakhir
             // bersamaan dulu bisa meninggalkan status "Berjalan" padahal lunas.
             $debt = Debt::withoutGlobalScopes()->with('payableAccount')->lockForUpdate()->findOrFail($installment->debt_id);
@@ -334,7 +334,8 @@ class DebtService
             $lines[] = ['account_id' => $cash->id, 'description' => "Bayar {$debt->kreditur}", 'debit' => 0, 'kredit' => $total];
 
             $journal = $this->post($company, $date, "{$debt->debt_number}/{$locked->ke}", 'bkk', $locked,
-                "Cicilan ke-{$locked->ke}/{$debt->tenor_bulan} {$debt->debt_number} — {$debt->kreditur}", $user->id, $lines);
+                "Cicilan ke-{$locked->ke}/{$debt->tenor_bulan} {$debt->debt_number} — {$debt->kreditur}", $user->id, $lines,
+                $data['bukti_tf_path'] ?? null);
 
             $locked->update([
                 'status' => 'lunas', 'paid_date' => $date->toDateString(), 'paid_pokok' => $pokok,
@@ -379,7 +380,7 @@ class DebtService
                 throw ValidationException::withMessages(['debt' => 'Sudah ada cicilan dibayar. Batalkan pembayarannya dulu.']);
             }
             if ($locked->source_type) {
-                throw ValidationException::withMessages(['debt' => 'Hutang ini dibuat otomatis dari pembelian kredit — tidak bisa dihapus.']);
+                throw ValidationException::withMessages(['debt' => 'Hutang ini dibuat otomatis (pembelian kredit / biaya operasional / transaksi beban) — batalkan dari sumbernya.']);
             }
             $journal = $locked->disbursement_journal_id ? JournalEntry::withoutGlobalScopes()->find($locked->disbursement_journal_id) : null;
             if ($journal && $journal->isPosted()) {
@@ -419,7 +420,7 @@ class DebtService
         );
     }
 
-    private function post(Company $company, CarbonInterface $date, string $docNumber, string $type, $source, string $description, int $userId, array $lines): JournalEntry
+    private function post(Company $company, CarbonInterface $date, string $docNumber, string $type, $source, string $description, int $userId, array $lines, ?string $buktiTfPath = null): JournalEntry
     {
         $total = (float) collect($lines)->sum('debit');
 
@@ -442,6 +443,7 @@ class DebtService
                 'posted_by'       => $userId,
                 'posted_at'       => now(),
                 'total_amount'    => $total,
+                'bukti_tf_path'   => $buktiTfPath,
             ],
             linesFactory: fn (): array => $lines,
         );

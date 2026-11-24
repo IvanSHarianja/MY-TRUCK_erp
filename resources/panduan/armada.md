@@ -32,14 +32,14 @@ Buka kontrak → tab **Log Harian** → **Input Ritase**. Pilih tanggal, **Dump 
 - **Per Ton**: isi **Jumlah Rit** dan **Tonase** dari tiket timbang — tonase inilah yang ditagih.
 - **Per Hari**: pilih **1 hari penuh** atau **½ hari**. Jumlah rit boleh **0** bila unit standby (tetap dibayar per hari).
 
-Log harian **tidak menjurnal biaya**. **Perkiraan Biaya** di form hanya menampilkan biaya standar kontrak; aktifkan **Biaya hari ini berbeda dari standar kontrak** bila ingin perkiraan memakai angka hari itu.
+Di bagian **Biaya yang harus dibayar keuangan**, isi gaji, uang makan, uang jalan, premi, dan solar (tunai) yang diberikan ke supir hari itu — terisi otomatis dari standar kontrak, ubah bila berbeda. Biaya ini masuk menu **Biaya Operasional** untuk dibayar keuangan; log sendiri tidak menjurnal biaya.
 
 ### Biaya: standar vs aktual
 
 Laba Rugi memakai **biaya yang benar-benar dikeluarkan perusahaan**, bukan tarif biaya di kontrak.
 
-1. Saat membayar solar, gaji/uang makan, atau uang jalan & premi supir, catat di **Transaksi & Beban** sebesar yang dibayar, dari rekening yang dipakai.
-2. Pilih **Lini Bisnis** *ARMD* dan **Unit** dump truck-nya, supaya biaya masuk ke **Laba Rugi per Unit**. Pembayaran untuk beberapa unit sekaligus: catat per unit.
+1. Biaya yang diisi admin di log masuk ke menu **Biaya Operasional**. Keuangan membayarnya dari sana (satu per satu atau sekaligus) — jurnal beban otomatis ditandai unit dump truck-nya. Lihat [Biaya Operasional](#biaya-operasional).
+2. Biaya di luar log (beli solar drum, servis) dicatat di **Transaksi & Beban** dengan **Lini Bisnis** *ARMD* dan **Unit**-nya.
 3. Pantau di laporan **Biaya Standar vs Aktual**: per unit per bulan, standar kontrak dibanding biaya aktual. Selisih merah berarti biaya lebih besar dari standar.
 
 > Jurnal biaya lama bernomor **BBK-RT-…** (dibuat otomatis dari log sebelum aturan ini) tetap tercatat. Bila biaya aktual bulan yang sama juga sudah dicatat, void jurnal BBK-RT tersebut di **Jurnal Umum** supaya tidak terhitung dua kali. Penyusutan per rit unit tidak ikut batal.

@@ -43,6 +43,8 @@ class AssetDepreciationReportService
         // 1. Ambil aset (dengan filter)
         $assetQuery = Asset::withoutGlobalScopes()
             ->where('company_id', $companyId)
+            // Laporan "per akhir bulan X" hanya memuat aset yang sudah dibeli saat itu.
+            ->where(fn ($q) => $q->whereNull('purchase_date')->orWhereDate('purchase_date', '<=', $asOf->toDateString()))
             ->orderBy('type')
             ->orderBy('asset_code');
 
@@ -65,7 +67,10 @@ class AssetDepreciationReportService
             ->join('accounts as a', 'a.id', '=', 'jl.account_id')
             ->where('je.company_id', $companyId)
             ->where('je.status', 'posted')
-            ->where('je.entry_date', '<=', $asOf->toDateString())
+            // Sama dengan Neraca: periode jurnal (bukan tanggal), tanpa jurnal pembalik.
+            // Dulu pembalik ikut → penyusutan yang di-void terkurang dua kali.
+            ->whereNotIn('je.document_type', ['pembalik', 'penutup'])
+            ->whereRaw('(je.period_year * 100 + je.period_month) <= ?', [$year * 100 + $month])
             ->where('a.category', 'aset')
             ->where('a.sub_category', 'aset_tetap')
             ->where('a.normal_balance', 'kredit') // = akumulasi (kontra-aset)
@@ -86,7 +91,11 @@ class AssetDepreciationReportService
             $price        = (float) $asset->purchase_price;
             $salvage      = (float) $asset->salvage_value;
             // + akumulasi sebelum dicatat di MY-TRUCK (aset lama / hasil import)
-            $akumulasi    = (float) $asset->akumulasi_awal + (float) ($agg->get($asset->id)->akumulasi ?? 0);
+            // Akumulasi awal berlaku s/d akhir bulan `akumulasi_awal_per` — laporan untuk
+            // tanggal sebelum itu tidak memuatnya.
+            $awal = $asset->akumulasi_awal_per === null || \Illuminate\Support\Carbon::parse($asset->akumulasi_awal_per)->lte($asOf)
+                ? (float) $asset->akumulasi_awal : 0.0;
+            $akumulasi    = $awal + (float) ($agg->get($asset->id)->akumulasi ?? 0);
             $nilaiBuku    = round($price - $akumulasi, 2);
             $depreciableBase = max(0, $price - $salvage);
 

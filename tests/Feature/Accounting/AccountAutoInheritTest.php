@@ -209,7 +209,7 @@ class AccountAutoInheritTest extends TestCase
             'kewajiban_lancar', 'kewajiban_panjang',
             'ekuitas',
             'pendapatan_usaha', 'pendapatan_lain',
-            'beban_hpp', 'beban_operasional',
+            'beban_hpp', 'beban_operasional', 'beban_lain', 'beban_pajak',
             'penutup',
         ];
 

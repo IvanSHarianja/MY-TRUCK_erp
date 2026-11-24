@@ -131,10 +131,10 @@ class CompanyTemplateService
             ['code' => '222130', 'name' => 'Utang Jangka Panjang Lainnya',      'category' => 'kewajiban', 'sub_category' => 'kewajiban_panjang', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
 
             // === 3 EKUITAS ===
-            ['code' => '331100', 'name' => 'Modal Pemilik / Modal Disetor',     'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'non_kas',   'tax_type' => 'non_pajak'],
+            ['code' => '331100', 'name' => 'Modal Pemilik / Modal Disetor',     'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
             ['code' => '331200', 'name' => 'Prive / Pengambilan Modal',         'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'debit',  'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
-            ['code' => '331300', 'name' => 'Laba Ditahan (Retained Earnings)',  'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'non_kas',   'tax_type' => 'non_pajak'],
-            ['code' => '331400', 'name' => 'Laba / Rugi Tahun Berjalan',        'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'non_kas',   'tax_type' => 'non_pajak'],
+            ['code' => '331300', 'name' => 'Laba Ditahan (Retained Earnings)',  'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
+            ['code' => '331400', 'name' => 'Laba / Rugi Tahun Berjalan',        'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
 
             // === 4 PENDAPATAN ===
             ['code' => '441100', 'name' => 'Pendapatan Sewa Alat Berat',        'category' => 'pendapatan', 'sub_category' => 'pendapatan_usaha', 'normal_balance' => 'kredit', 'cash_flow_category' => 'operasi', 'tax_type' => 'ppn'],
@@ -159,9 +159,10 @@ class CompanyTemplateService
             ['code' => '552400', 'name' => 'Beban Sewa Kantor / Lahan Parkir',  'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'pph_23'],
             ['code' => '552500', 'name' => 'Beban Administrasi & Umum',        'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
             ['code' => '552600', 'name' => 'Beban Pajak & Perizinan',          'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
-            ['code' => '552700', 'name' => 'Beban Bunga Leasing / Bank',       'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
+            ['code' => '552700', 'name' => 'Beban Bunga Leasing / Bank',       'category' => 'beban', 'sub_category' => 'beban_lain', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
             ['code' => '552800', 'name' => 'Beban Kerugian Piutang',           'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'non_kas', 'tax_type' => 'non_pajak'],
-            ['code' => '553000', 'name' => 'Beban Lain-lain',                  'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
+            ['code' => '553000', 'name' => 'Beban Lain-lain',                  'category' => 'beban', 'sub_category' => 'beban_lain', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
+            ['code' => '554100', 'name' => 'Beban Pajak Penghasilan (PPh)',    'category' => 'beban', 'sub_category' => 'beban_pajak', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
 
             // === 9 AKUN PENUTUP ===
             ['code' => '959000', 'name' => 'Ikhtisar Laba Rugi',                'category' => 'penutup', 'sub_category' => 'penutup', 'normal_balance' => 'kredit', 'cash_flow_category' => 'non_kas', 'tax_type' => 'non_pajak'],

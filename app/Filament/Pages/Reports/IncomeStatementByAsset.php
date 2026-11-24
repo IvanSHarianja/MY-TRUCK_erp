@@ -144,25 +144,10 @@ class IncomeStatementByAsset extends Page implements HasForms
             $this->month,
         );
 
-        // Filter by type kalau ada
-        if ($this->typeFilter) {
-            $report['assets'] = array_values(array_filter(
-                $report['assets'],
-                fn ($row) => $row['type'] === $this->typeFilter,
-            ));
-        }
+        // Filter tampilan; total dihitung ulang dari baris yang tampil.
+        $report = IncomeStatementByAssetService::applyFilters($report, $this->typeFilter ?: null, (bool) $this->onlyWithActivity);
 
-        // Filter hanya aset dengan aktivitas kalau di-toggle
-        if ($this->onlyWithActivity) {
-            $report['assets'] = array_values(array_filter(
-                $report['assets'],
-                fn ($row) => $row['has_activity'],
-            ));
-        }
-
-        $periodLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year}";
+        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
 
         return array_merge($report, [
             'periodLabel' => $periodLabel,

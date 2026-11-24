@@ -42,6 +42,32 @@ class MaterialResource extends Resource
         return MaterialsTable::configure($table);
     }
 
+    public static function getRelations(): array
+    {
+        return [RelationManagers\StockMovementsRelationManager::class];
+    }
+
+    /** Sparepart / material aktif yang stoknya habis atau ≤ stok minimum. */
+    public static function getNavigationBadge(): ?string
+    {
+        if (! \Filament\Facades\Filament::getTenant()) {
+            return null;
+        }
+        $n = Material::query()->stokMenipis()->where(fn ($q) => $q->whereNotNull('stok_minimum')->orWhere('jenis', 'sparepart'))->count();
+
+        return $n > 0 ? (string) $n : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Stok habis / menipis';
+    }
+
     public static function getPages(): array
     {
         return [

@@ -113,9 +113,7 @@ class TrialBalance extends Page implements HasForms
         $byCategory = $service->getBalancesByCategory($tenant->getKey(), $this->year, $this->month);
         $grandTotal = $service->getGrandTotal($tenant->getKey(), $this->year, $this->month);
 
-        $monthLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year} (kumulatif)";
+        $monthLabel = \App\Support\ReportPeriod::asOf($this->year, $this->month);
 
         return [
             'byCategory'  => $byCategory,

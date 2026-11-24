@@ -129,6 +129,10 @@ class ProjectUnitLogService
             'biaya_lain_ket' => isset($data['biaya_lain_ket']) ? mb_substr((string) $data['biaya_lain_ket'], 0, 150) : null,
             'notes'          => $data['notes'] ?? null,
         ];
+        // Bukti transfer hanya diganti bila isiannya dikirim (form) — pemanggil lain tidak menghapusnya.
+        if (array_key_exists('bukti_tf_path', $data)) {
+            $attrs['bukti_tf_path'] = $data['bukti_tf_path'];
+        }
         $attrs['total_biaya'] = $bbm + $attrs['gaji'] + $attrs['uang_makan'] + $attrs['premi'] + $attrs['biaya_lain'];
 
         $attrs['cash_account_id'] = null;

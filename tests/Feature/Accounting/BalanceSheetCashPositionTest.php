@@ -51,9 +51,13 @@ class BalanceSheetCashPositionTest extends TestCase
         $bs   = app(BalanceSheetService::class)->getReport($company->id, $this->year, $this->month);
         $rows = $bs['asetLancar']->keyBy('code');
 
-        $this->assertEquals(-3_000_000, $rows['111100-01']->nilai, 'Bank A harus tampil minus, bukan kosong');
+        // Audit 2026-11-24: rekening minus = cerukan → kewajiban lancar (tetap terlihat, bukan hilang).
+        $this->assertArrayNotHasKey('111100-01', $rows->all());
+        $cerukan = $bs['kwjbLancar']->firstWhere('code', '111100-01');
+        $this->assertEquals(3_000_000, $cerukan->nilai, 'Bank A tampil sebagai cerukan');
         $this->assertEquals(3_000_000, $rows['111100-02']->nilai);
-        $this->assertEquals(0, $bs['totalAsetLancar'], 'Transfer antar rekening tidak mengubah total aset');
+        $this->assertEquals(3_000_000, $bs['totalAsetLancar']);
+        $this->assertEquals(3_000_000, $bs['totalKwjbLancar']);
         $this->assertTrue($bs['isBalanced'], "Neraca harus balance (selisih {$bs['selisih']})");
     }
 
@@ -178,7 +182,7 @@ class BalanceSheetCashPositionTest extends TestCase
 
         $this->actingAs($user);
 
-        $this->get("/admin/{$company->slug}/balance-sheet")->assertOk()->assertSee('(Rp 3.000.000)');
+        $this->get("/admin/{$company->slug}/balance-sheet")->assertOk()->assertSee('Cerukan bank')->assertSee('Rp 3.000.000');
         $this->get("/admin/{$company->slug}/cash-flow")->assertOk()->assertSee('Posisi Kas per Rekening')->assertSee('Bank A');
         $this->get("/admin/{$company->slug}/cash-flow-lak")->assertOk()->assertSee('Posisi Kas per Rekening');
 

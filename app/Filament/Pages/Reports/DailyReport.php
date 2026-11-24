@@ -100,6 +100,9 @@ class DailyReport extends Page implements HasForms
         return [
             'companyName' => $tenant->name,
             'report'      => app(DailyCashReportService::class)->build($tenant->getKey(), $this->tanggal()),
+            'costsUrl'    => \App\Filament\Resources\OperationalCosts\OperationalCostResource::canViewAny()
+                ? \App\Filament\Resources\OperationalCosts\OperationalCostResource::getUrl('index')
+                : null,
             'journalUrl'  => JournalEntryResource::canViewAny()
                 ? fn (int $id): string => JournalEntryResource::getUrl('edit', ['record' => $id])
                 : null,

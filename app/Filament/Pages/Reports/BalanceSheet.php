@@ -105,9 +105,7 @@ class BalanceSheet extends Page implements HasForms
             $this->month,
         );
 
-        $periodLabel = $this->month
-            ? 'Per ' . \Carbon\Carbon::create($this->year, $this->month, 1)->endOfMonth()->translatedFormat('d F Y')
-            : "Per 31 Desember {$this->year}";
+        $periodLabel = \App\Support\ReportPeriod::asOf($this->year, $this->month);
 
         return array_merge($report, [
             'periodLabel' => $periodLabel,

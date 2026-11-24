@@ -17,6 +17,7 @@ class ProjectUnitLog extends Model
 {
     use BelongsToCompany;
     use LogsActivity;
+    use \App\Models\Concerns\HasBuktiTf;
 
     /** Komponen biaya → [label, Peran akun beban, kode standar]. */
     public const COSTS = [
@@ -31,7 +32,7 @@ class ProjectUnitLog extends Model
         'company_id', 'project_id', 'asset_id', 'operator_id', 'log_date',
         'jam_kerja', 'rit_count', 'solar_liter', 'harga_solar', 'biaya_bbm',
         'gaji', 'uang_makan', 'premi', 'biaya_lain', 'biaya_lain_ket', 'total_biaya',
-        'cash_account_id', 'journal_entry_id', 'notes', 'created_by',
+        'cash_account_id', 'bukti_tf_path', 'journal_entry_id', 'notes', 'created_by',
     ];
 
     protected $casts = [

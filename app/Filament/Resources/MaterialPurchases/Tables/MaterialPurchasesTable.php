@@ -65,6 +65,7 @@ class MaterialPurchasesTable
             ])
             ->defaultSort('purchase_date', 'desc')
             ->recordActions([
+                Action::make('lihat_bukti')->liatBukti(),
                 Action::make('view_journal')
                     ->label('Lihat Jurnal')
                     ->icon(Heroicon::OutlinedDocumentText)

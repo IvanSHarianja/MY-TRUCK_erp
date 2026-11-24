@@ -236,6 +236,8 @@ class Account extends Model
             'beban' => [
                 'beban_hpp'         => 'Beban HPP',
                 'beban_operasional' => 'Beban Operasional',
+                'beban_lain'        => 'Beban Lain-lain (non-operasi)',
+                'beban_pajak'       => 'Beban Pajak Penghasilan',
             ],
             'penutup' => [
                 'penutup' => 'Penutup',

@@ -130,10 +130,11 @@ class YearEndClosingService
                 ]);
             }
 
+            // Buka periodenya dulu: void jurnal di periode tertutup ditolak JournalService.
+            $this->lockYear($company->id, $year, false);
             if ($journal = $this->closingJournal($company->id, $year)) {
                 $this->journals->void($journal, "Buka kembali buku {$year}: {$reason}");
             }
-            $this->lockYear($company->id, $year, false);
 
             activity()->performedOn($company)->causedBy(Auth::user())
                 ->event('buka_buku')

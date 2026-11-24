@@ -10,7 +10,7 @@ Menu **Hutang & Cicilan** mencatat pinjaman bank, leasing unit, hutang vendor, d
 | Akun Hutang | Akun kewajiban, mis. Utang Bank, Utang Leasing |
 | Pokok, Bunga, Tenor | **Cara Hitung Bunga**: *Persen flat / tahun*, atau *Nominal Rp / bulan* sesuai surat bank/leasing. Tenor dalam bulan (hutang sekali bayar: 1) |
 | Tanggal Mulai & Jatuh Tempo Pertama | Cicilan berikutnya jatuh tempo di tanggal yang sama tiap bulan |
-| Dana Diterima di | **Isi** bila dana pinjaman baru masuk rekening → jurnal Kas / Hutang. **Kosongkan** untuk hutang lama yang sudah tercatat di saldo awal |
+| Dana Diterima di | **Isi** bila dana pinjaman baru masuk rekening → jurnal Kas / Hutang, lalu lampirkan **Bukti Dana Masuk** (opsional; dibuka lewat tombol **Bukti Pencairan** di daftar hutang). **Kosongkan** untuk hutang lama yang sudah tercatat di saldo awal |
 
 Begitu **Pokok Hutang** dan **Tenor** diisi, daftar **Jadwal Cicilan** langsung muncul di form — sebelum disimpan. Awalnya pokok dibagi rata (sisa pembulatan di cicilan terakhir) dan bunga sama tiap bulan. Mengubah pokok, bunga, tenor, atau jatuh tempo pertama menyusun ulang daftarnya.
 
@@ -33,7 +33,7 @@ Hutang yang sudah tercatat: buka **Jadwal & Bayar** → **Ubah** pada cicilan ya
 
 ### Membayar cicilan
 
-Buka hutang (**Jadwal & Bayar**) → pada cicilan klik **Bayar** → tanggal bayar, rekening, bunga (bisa disesuaikan dengan tagihan bank), dan denda bila ada.
+Buka hutang (**Jadwal & Bayar**) → pada cicilan klik **Bayar** → tanggal bayar, rekening, bunga (bisa disesuaikan dengan tagihan bank), denda bila ada, dan **Bukti Transfer** (opsional). Bukti dibuka lewat tombol **Lihat Bukti** pada cicilan yang sudah dibayar — termasuk pembayaran hutang ke karyawan.
 
 Jurnal otomatis: **Utang** (pokok) + **Beban Bunga** (bunga + denda) / **Kas**. Setelah semua cicilan dibayar, status hutang menjadi **Lunas**.
 

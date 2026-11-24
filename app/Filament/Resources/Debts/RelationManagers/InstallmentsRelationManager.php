@@ -9,6 +9,7 @@ use App\Services\Accounting\DebtService;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -73,6 +74,7 @@ class InstallmentsRelationManager extends RelationManager
                         TextInput::make('bunga')->label('Bunga')->rupiah()
                             ->helperText('Sesuaikan bila bunga di tagihan bank berbeda.'),
                         TextInput::make('denda')->label('Denda Keterlambatan')->rupiah(),
+                        FileUpload::make('bukti_tf_path')->buktiTf(),
                     ])
                     ->action(function (DebtInstallment $r, array $data) use ($service) {
                         $money = app(\App\Services\Import\AssetImportService::class);
@@ -112,6 +114,8 @@ class InstallmentsRelationManager extends RelationManager
                         }
                         Notification::make()->success()->title("Cicilan ke-{$r->ke} diperbarui")->send();
                     }),
+
+                Action::make('lihat_bukti')->liatBukti(),
 
                 Action::make('cancelPayment')
                     ->label('Batal Bayar')->icon(Heroicon::OutlinedArrowUturnLeft)->color('gray')

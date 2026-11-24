@@ -94,6 +94,22 @@
                             @endif
                         </td>
                     </tr>
+                    @if (! ($filtered ?? false) && isset($untagged))
+                        <tr style="font-style: italic;">
+                            <td colspan="2">Tidak ditandai unit (kantor, gaji staf, bunga, dll)</td>
+                            <td class="text-right">{{ $fmt($untagged['revenue']) }}</td>
+                            <td class="text-right">{{ $fmt($untagged['hpp']) }}</td>
+                            <td class="text-right">{{ $fmt($untagged['laba_kotor']) }}</td>
+                            <td class="text-right">{{ $fmt($untagged['beban_op']) }}</td>
+                            <td class="text-right">{{ $fmt($untagged['laba_bersih']) }}</td>
+                            <td></td>
+                        </tr>
+                        <tr style="font-weight: 700;">
+                            <td colspan="6">LABA (RUGI) BERSIH PERUSAHAAN — sama dengan Laba Rugi</td>
+                            <td class="text-right" style="color: {{ $labaColor($labaPerusahaan) }};">{{ $fmt($labaPerusahaan) }}</td>
+                            <td></td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
         </div>

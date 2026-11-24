@@ -1,5 +1,5 @@
 @php
-    $fmt = fn ($n) => round($n, 2) == 0 ? '–' : 'Rp ' . number_format($n, 0, ',', '.');
+    $fmt = fn ($n) => round($n, 2) == 0 ? '–' : ($n < 0 ? '(Rp ' . number_format(abs($n), 0, ',', '.') . ')' : 'Rp ' . number_format($n, 0, ',', '.'));
     $columns = $businessUnits->toArray();
     if ($hasTanpaLini) {
         $columns[] = ['id' => $tanpaLiniId, 'code' => 'NONE', 'name' => 'Tanpa Lini', 'color' => '#94A3B8'];
@@ -136,9 +136,37 @@
                     <td class="text-right mono" style="{{ $bgTotalCost }} font-weight: 800;">({{ $fmt($totalBebanOp) }})</td>
                 </tr>
 
+                {{-- PENDAPATAN / BEBAN LAIN-LAIN & PAJAK (+ pendapatan, − beban) --}}
+                @if (! empty($lainRows))
+                    <tr class="report-row-category">
+                        <td colspan="{{ count($columns) + 2 }}">V. PENDAPATAN (BEBAN) LAIN-LAIN &amp; PAJAK</td>
+                    </tr>
+                    @foreach ($lainRows as $row)
+                        <tr>
+                            <td>
+                                <span style="font-family: monospace; color: var(--mt-text-muted); font-size: 11px;">{{ $row['code'] }}</span>
+                                {{ $row['name'] }}
+                            </td>
+                            @foreach ($columns as $bu)
+                                @php $buId = is_array($bu) ? $bu['id'] : $bu->id; @endphp
+                                <td class="text-right mono">{{ $fmt($row['perLini'][$buId] ?? 0) }}</td>
+                            @endforeach
+                            <td class="text-right mono" style="{{ $bgTotalSubtle }} font-weight: 600;">{{ $fmt($row['total']) }}</td>
+                        </tr>
+                    @endforeach
+                    <tr class="report-row-subtotal">
+                        <td>Total Lain-lain &amp; Pajak</td>
+                        @foreach ($columns as $bu)
+                            @php $buId = is_array($bu) ? $bu['id'] : $bu->id; @endphp
+                            <td class="text-right mono">{{ $fmt($totalLainPerLini[$buId] ?? 0) }}</td>
+                        @endforeach
+                        <td class="text-right mono" style="{{ $bgTotalSubtle }} font-weight: 800;">{{ $fmt($totalLain) }}</td>
+                    </tr>
+                @endif
+
                 {{-- LABA BERSIH --}}
                 <tr class="report-row-subtotal" style="{{ $bgLabaRow }}">
-                    <td><strong>V. LABA (RUGI) BERSIH</strong></td>
+                    <td><strong>{{ empty($lainRows) ? 'V' : 'VI' }}. LABA (RUGI) BERSIH</strong></td>
                     @foreach ($columns as $bu)
                         @php $buId = is_array($bu) ? $bu['id'] : $bu->id; @endphp
                         <td class="text-right mono" style="color: {{ $colorLabaRugi($labaBersihPerLini[$buId] ?? 0) }}; font-weight: 700;">

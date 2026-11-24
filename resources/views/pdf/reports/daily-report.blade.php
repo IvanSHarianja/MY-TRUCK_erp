@@ -101,6 +101,13 @@
                     <tr><td>Cicilan hutang</td><td>{{ $i->debt?->debt_number }}</td><td>{{ $i->debt?->kreditur }} (ke-{{ $i->ke }})</td><td class="text-right">{{ $money($i->total()) }}</td></tr>
                 @endforeach
             @endif
+
+            @if ($report['pending_costs']->isNotEmpty())
+                <tr class="section"><td colspan="4">BIAYA OPERASIONAL MENUNGGU DIBAYAR</td></tr>
+                @foreach ($report['pending_costs'] as $c)
+                    <tr><td>{{ $c->log_date->format('d/m/Y') }}</td><td>{{ $c->asset?->asset_code }}</td><td>{{ $c->employee?->name ?? '–' }} — {{ $c->keterangan }}</td><td class="text-right">{{ $money($c->total) }}</td></tr>
+                @endforeach
+            @endif
         </tbody>
     </table>
 

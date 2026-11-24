@@ -12,21 +12,62 @@ Daftar saldo semua akun di kolom debit/kredit. Total debit harus sama dengan tot
 
 Aset = Kewajiban + Ekuitas, per akhir bulan yang dipilih.
 
-- Angka **dalam kurung** berarti mengurangi kelompoknya, mis. akumulasi penyusutan, prive, atau rekening yang saldonya minus.
+- Angka **dalam kurung** berarti mengurangi kelompoknya, mis. akumulasi penyusutan atau prive.
+- Rekening kas/bank yang saldonya **minus** disajikan sebagai **Cerukan bank** di Kewajiban Lancar (bukan aset negatif). Bila rekening itu sebenarnya tidak cerukan, biasanya saldo awalnya belum dicatat.
+- **Uang Muka Pembelian Aset Tetap** (113100) tampil di kelompok **Aset Tidak Lancar Lainnya**, terpisah dari Aset Tetap (nilai buku).
+- Akun **Ikhtisar Laba Rugi (959000)** hanya dipakai jurnal Tutup Buku; jurnal manual ke akun ini ditolak.
 - Laba/rugi tahun berjalan diambil otomatis dari Laba Rugi.
 - Badge di bawah laporan menunjukkan apakah Neraca **BALANCE**. Bila tidak, lihat bagian *Pertanyaan Umum & Kendala*.
 
+### Judul periode
+
+Setiap laporan menyebut cakupannya: Laba Rugi & Perubahan Ekuitas **"1 Januari – 30 November 2026"** (akumulasi sejak awal tahun), Arus Kas **"Bulan November 2026"** (bulan itu saja; tanpa bulan = setahun penuh), Neraca & Neraca Saldo **"Per 30 November 2026"**.
+
 ### Laba Rugi
+
+Format bertingkat sesuai SAK EMKM / ETAP:
+
+| Baris | Isi |
+|---|---|
+| I. Pendapatan Usaha | Akun pendapatan bersub-kategori *Pendapatan Usaha* |
+| II. HPP | Beban HPP |
+| III. Laba Kotor | I − II |
+| IV. Beban Operasional | Gaji, penyusutan, administrasi, dll |
+| V. Laba Usaha | III − IV |
+| VI. Pendapatan & Beban Lain-lain | *Pendapatan Lain* (441900) dikurangi *Beban Lain-lain*: **Beban Bunga** (552700) dan Beban Lain-lain (553000) |
+| VII. Laba Sebelum Pajak | V + VI |
+| VIII. Beban Pajak Penghasilan | Akun **554100 Beban Pajak Penghasilan (PPh)** — catat PPh badan / PPh final UMKM ke akun ini |
+| IX. Laba Bersih | VII − VIII |
+
+Akun beban baru bisa diberi sub-kategori *Beban Lain-lain (non-operasi)* atau *Beban Pajak Penghasilan* di Daftar Akun.
 
 Tiga tampilan dalam satu halaman:
 
-- **Ringkasan** — pendapatan, HPP, laba kotor, beban operasional, laba bersih. Bisa difilter per lini bisnis.
-- **Per Lini** — kolom per lini bisnis (RENT, ARMD, MATL, BONG, UMUM).
-- **Per Unit** — laba rugi per alat berat/dump truck.
+- **Ringkasan** — format bertingkat di atas. Bisa difilter per lini bisnis.
+- **Per Lini** — kolom per lini bisnis (RENT, ARMD, MATL, BONG, UMUM), termasuk lini yang sudah dinonaktifkan bila masih punya transaksi di periode itu. Pendapatan/beban lain-lain & pajak tampil di seksi tersendiri.
+- **Per Unit** — laba rugi per alat berat/dump truck. Baris **Tidak ditandai unit** (beban kantor, gaji staf, bunga, dll) menjembatani ke **Laba Bersih Perusahaan**. Bila difilter jenis aset, TOTAL hanya menjumlah unit yang tampil.
 
 ### Perubahan Ekuitas
 
-Komposisi ekuitas: modal pemilik, laba ditahan, laba tahun berjalan, dikurangi prive.
+Format standar (SAK EMKM/ETAP), dari 1 Januari s.d. akhir bulan yang dipilih:
+
+- **Ekuitas awal tahun** = Total Ekuitas Neraca 31 Desember tahun lalu.
+- (+) saldo awal yang dicatat tahun ini (jurnal *Saldo Awal*), (+) **setoran modal**, (+) **laba bersih periode** (sama dengan Laba Rugi), (−) **prive**, (±) mutasi ekuitas lain (mis. pembagian laba).
+- **Ekuitas akhir** = Total Ekuitas Neraca. Bila ada jurnal ekuitas yang tidak lazim, baris *Selisih rekonsiliasi* muncul.
+- Bagian **Komposisi Ekuitas Akhir** merinci saldo setiap akun ekuitas plus laba yang belum dipindah ke Laba Ditahan.
+
+Semua akun berkategori ekuitas ikut dihitung, tidak hanya Modal, Laba Ditahan, dan Prive.
+
+### Arus Kas
+
+- Kas yang keluar/masuk dibagi ke setiap akun lawannya. Contoh: bayar cicilan 10 jt (pokok 9 jt + bunga 1 jt) → 9 jt **pendanaan**, 1 jt **operasi**.
+- Transaksi kas dengan akun **ekuitas** (setoran modal, prive, pembagian laba) = **pendanaan**.
+- Pindah dana antar rekening tidak dihitung; bila disertai biaya admin, yang dihitung hanya biaya admin itu (kas keluar operasi).
+- Saldo akhir Arus Kas = saldo kas & bank di Neraca.
+
+### Laporan yang sudah tutup buku
+
+Jurnal di tahun yang sudah **tutup buku** tidak bisa di-void, supaya laporan tahun itu tidak berubah diam-diam. Catat koreksinya sebagai jurnal *Penyesuaian* di periode berjalan, atau minta Owner **Buka Kembali** buku tahun tersebut (menu Tutup Buku).
 
 ### Export PDF
 

@@ -138,6 +138,14 @@ class DailyCashReportService
             'installments'     => $installments,
             'due_invoices'     => $dueInvoices,
             'due_installments' => $dueInstallments,
+            // Biaya dari log harian (s/d tanggal ini) yang belum diproses keuangan.
+            'pending_costs'    => \App\Models\OperationalCostRequest::withoutGlobalScopes()
+                ->with(['employee', 'asset'])
+                ->where('company_id', $companyId)
+                ->where('status', 'menunggu')
+                ->whereDate('log_date', '<=', $from)
+                ->orderBy('log_date')->orderBy('id')
+                ->get(),
         ];
     }
 }

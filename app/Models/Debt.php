@@ -57,6 +57,11 @@ class Debt extends Model
 
     public function vendor(): BelongsTo { return $this->belongsTo(Vendor::class); }
     public function employee(): BelongsTo { return $this->belongsTo(Employee::class); }
+    public function disbursementJournal(): BelongsTo { return $this->belongsTo(JournalEntry::class, 'disbursement_journal_id'); }
+
+    /** Bukti dana pinjaman diterima — tersimpan di jurnal pencairan. */
+    public function getBuktiTfPathAttribute(): ?string { return $this->disbursementJournal?->bukti_tf_path; }
+    public function getBuktiTfUrlAttribute(): ?string { return $this->disbursementJournal?->bukti_tf_url; }
     public function payableAccount(): BelongsTo { return $this->belongsTo(Account::class, 'payable_account_id'); }
     public function installments(): HasMany { return $this->hasMany(DebtInstallment::class)->orderBy('ke'); }
 

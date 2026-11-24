@@ -1,0 +1,27 @@
+Menu **Biaya Operasional** adalah daftar tugas keuangan: biaya supir/operator dan solar dari log harian (ritase armada & jam kerja alat berat) yang **harus dibayar**. Angka di menu = jumlah biaya yang masih menunggu.
+
+### Dari mana biayanya datang
+
+Saat admin menginput **ritase** atau **jam kerja**, bagian **Biaya yang harus dibayar keuangan** di form log terisi otomatis dari standar kontrak (gaji & uang makan per hari, uang jalan & premi per rit / premi per jam). Admin mengubahnya sesuai uang yang benar-benar diberikan, atau mengosongkannya bila tidak ada biaya hari itu.
+
+- **Solar**: isi hanya bila solar dibeli tunai oleh supir/operator. Solar dari depo / voucher tidak diisi di sini.
+- Biaya ini **belum dijurnal** — baru masuk Laba Rugi setelah keuangan membayarnya.
+- Log yang biayanya sudah dibayar tidak bisa diubah nominal / unitnya atau dihapus sampai keuangan membatalkan pembayarannya.
+
+### Membayar
+
+- **Bayar** pada satu baris → tanggal bayar, rekening, (bila perlu) koreksi nominal per komponen, dan **Bukti Transfer** (foto, opsional).
+- Banyak sekaligus (mis. semua uang jalan satu supir minggu ini): saring **Supir / Operator**, centang baris, lalu **Bayar yang dipilih** — satu bukti transfer berlaku untuk semua biaya yang dipilih.
+- Bukti transfer dilihat lewat tombol **Lihat Bukti** di baris yang sudah dibayar. Form log ritase / jam kerja tidak lagi meminta bukti transfer, karena uangnya keluar saat keuangan membayar di sini.
+
+Jurnal otomatis (No. Bukti *BOP-…*): Beban Gaji (gaji & uang makan), Beban Premi & Uang Jalan, Beban BBM (solar) — ditandai **unit** dan lini ARMD / RENT — dengan lawan rekening yang dipilih, di **tanggal bayar**.
+
+### Belum dibayar sekarang
+
+**Jadikan Hutang** (butuh supir/operator di log): beban dicatat di **tanggal kerja** dengan lawan Utang Gaji, dan hutangnya muncul di **Hutang & Cicilan** (jenis *Hutang ke Karyawan*) untuk dibayar nanti. Cocok untuk pekerjaan akhir bulan yang dibayar bulan berikutnya.
+
+### Membatalkan
+
+**Batal Bayar** mem-void jurnalnya (dan menghapus hutang karyawannya bila belum dibayar); biaya kembali **menunggu**. Jurnal *BOP-…* tidak bisa di-void dari Jurnal Umum.
+
+> Biaya yang tidak berasal dari log (beli solar drum, sparepart, gaji kantor) tetap dicatat di **Transaksi & Beban**. Biaya yang menunggu juga tampil di **Laporan Harian**.

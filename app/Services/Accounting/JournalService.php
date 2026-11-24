@@ -151,6 +151,22 @@ class JournalService
         $this->assertPeriodOpen($company, $entry->period_year, $entry->period_month);
         $this->assertCashTransferAllowed($entry, $company);
 
+        // Akun Ikhtisar Laba Rugi (kategori penutup) hanya untuk jurnal penutup.
+        // Tutup buku manual lewat Jurnal Umum (bukan jenis 'penutup') membuat
+        // pendapatan/beban tahun itu hilang dari Laba Rugi — pakai menu Tutup Buku.
+        if ($entry->document_type !== 'penutup') {
+            $penutup = \App\Models\Account::withoutGlobalScopes()
+                ->whereIn('id', $entry->lines->pluck('account_id')->unique()->all())
+                ->where('category', 'penutup')
+                ->first();
+            if ($penutup) {
+                throw ValidationException::withMessages([
+                    'lines' => "Akun [{$penutup->code}] {$penutup->name} hanya dipakai jurnal tutup buku. "
+                        . 'Gunakan menu Tutup Buku untuk memindahkan laba tahun berjalan ke Laba Ditahan.',
+                ]);
+            }
+        }
+
         return DB::transaction(function () use ($entry) {
             $entry->update([
                 'status'       => 'posted',
@@ -209,6 +225,27 @@ class JournalService
 
             $reverseDate = Carbon::today();
             $company = Company::findOrFail($entry->company_id);
+
+            // Void menghapus angka jurnal dari periode ASLINYA (laporan mengabaikan
+            // jurnal void + pembaliknya). Periode yang sudah tutup buku tidak boleh
+            // berubah diam-diam: koreksi lewat jurnal penyesuaian di periode berjalan,
+            // atau buka kembali bukunya dulu (audit laporan keuangan 2026-11-24).
+            $origYear  = (int) ($locked->period_year ?: Carbon::parse($locked->entry_date)->year);
+            $origMonth = (int) ($locked->period_month ?: Carbon::parse($locked->entry_date)->month);
+            $origPeriod = AccountingPeriod::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('period_year', $origYear)
+                ->where('period_month', $origMonth)
+                ->first();
+            if ($origPeriod && $origPeriod->isClosed()) {
+                throw ValidationException::withMessages([
+                    'status' => sprintf(
+                        'Jurnal %s ada di periode %02d/%d yang sudah ditutup buku, jadi tidak bisa di-void (laporan periode itu akan berubah). '
+                        . 'Catat koreksinya sebagai jurnal Penyesuaian di periode berjalan, atau minta Owner membuka kembali buku tahun %d.',
+                        $locked->entry_number, $origMonth, $origYear, $origYear,
+                    ),
+                ]);
+            }
 
             // BUG-22: cek periode pembalik belum tutup buku
             $this->assertPeriodOpen($company, $reverseDate->year, $reverseDate->month);

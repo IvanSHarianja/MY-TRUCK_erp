@@ -54,6 +54,10 @@ class RentalLogObserver
 
     public function deleting(RentalLog $log): void
     {
+        // Pengajuan biaya ke keuangan: yang menunggu ikut terhapus, yang sudah
+        // dibayar / jadi hutang menahan penghapusan log.
+        app(\App\Services\Accounting\OperationalCostRequestService::class)->onLogDeleting($log);
+
         $this->voidExistingJournal($log);
         $this->voidDepreciationJournalsForLog($log);
     }

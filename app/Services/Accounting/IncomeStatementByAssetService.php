@@ -49,7 +49,7 @@ class IncomeStatementByAssetService
                 jl.asset_id,
                 SUM(CASE WHEN a.category='pendapatan' THEN (jl.kredit - jl.debit) ELSE 0 END) as revenue,
                 SUM(CASE WHEN a.category='beban' AND a.sub_category='beban_hpp' THEN (jl.debit - jl.kredit) ELSE 0 END) as hpp,
-                SUM(CASE WHEN a.category='beban' AND a.sub_category='beban_operasional' THEN (jl.debit - jl.kredit) ELSE 0 END) as beban_op
+                SUM(CASE WHEN a.category='beban' AND (a.sub_category IS NULL OR a.sub_category <> 'beban_hpp') THEN (jl.debit - jl.kredit) ELSE 0 END) as beban_op
             ")
             ->groupBy('jl.asset_id')
             ->get()
@@ -93,6 +93,20 @@ class IncomeStatementByAssetService
         $totalLabaBersih = $totalLabaKotor - $totalBebanOp;
         $totalMargin = $totalRevenue > 0 ? round($totalLabaBersih / $totalRevenue * 100, 1) : null;
 
+        // Rekonsiliasi ke Laba Rugi perusahaan: transaksi yang tidak ditandai unit
+        // (beban kantor, gaji staf, pendapatan tanpa unit, dll).
+        $is = app(IncomeStatementService::class)->getReport($companyId, $year, $month);
+        $isRevenue = (float) $is['totalPendapatan'] + (float) $is['totalPendapatanLain'];
+        $isHpp     = (float) $is['totalHpp'];
+        $isBeban   = (float) $is['totalBebanOp'] + (float) $is['totalBebanLain'] + (float) $is['totalBebanPajak'];
+        $untagged = [
+            'revenue'     => round($isRevenue - $totalRevenue, 2),
+            'hpp'         => round($isHpp - $totalHpp, 2),
+            'beban_op'    => round($isBeban - $totalBebanOp, 2),
+        ];
+        $untagged['laba_kotor']  = round($untagged['revenue'] - $untagged['hpp'], 2);
+        $untagged['laba_bersih'] = round($untagged['laba_kotor'] - $untagged['beban_op'], 2);
+
         return [
             'assets' => $rows,
             'totals' => [
@@ -103,7 +117,41 @@ class IncomeStatementByAssetService
                 'laba_bersih' => $totalLabaBersih,
                 'margin'      => $totalMargin,
             ],
+            'untagged'      => $untagged,
+            'labaPerusahaan' => (float) $is['labaBersih'],
+            'filtered'      => false,
         ];
+    }
+
+    /**
+     * Terapkan filter tampilan lalu hitung ulang TOTAL dari baris yang tampil
+     * (audit 2026-11-24: dulu total tetap total semua aset walau difilter jenis).
+     */
+    public static function applyFilters(array $report, ?string $type = null, bool $onlyWithActivity = false): array
+    {
+        $rows = $report['assets'];
+        if ($type) {
+            $rows = array_values(array_filter($rows, fn ($r) => $r['type'] === $type));
+            $report['filtered'] = true;
+        }
+        if ($onlyWithActivity) {
+            $rows = array_values(array_filter($rows, fn ($r) => $r['has_activity']));
+        }
+        $report['assets'] = $rows;
+
+        $sum = fn (string $k) => (float) array_sum(array_column($rows, $k));
+        $rev = $sum('revenue');
+        $lb  = $sum('laba_bersih');
+        $report['totals'] = [
+            'revenue'     => $rev,
+            'hpp'         => $sum('hpp'),
+            'beban_op'    => $sum('beban_op'),
+            'laba_kotor'  => $sum('laba_kotor'),
+            'laba_bersih' => $lb,
+            'margin'      => $rev > 0 ? round($lb / $rev * 100, 1) : null,
+        ];
+
+        return $report;
     }
 
     /**

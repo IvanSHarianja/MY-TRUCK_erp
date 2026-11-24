@@ -11,7 +11,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -19,6 +18,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -81,6 +81,8 @@ class RitLogsRelationManager extends RelationManager
                     ->default(fn ($livewire): int => $livewire->getOwnerRecord()->satuan() === 'per_hari' ? 0 : 1)
                     ->step(1)
                     ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Get $get, Set $set, $livewire, string $operation) => $operation === 'create'
+                        ? \App\Filament\Support\OperationalCostFields::fillDefaults($get, $set, $livewire->getOwnerRecord()) : null)
                     ->helperText(fn ($livewire): ?string => $livewire->getOwnerRecord()->satuan() === 'per_hari'
                         ? 'Boleh 0 bila unit standby. Rit tetap dipakai untuk biaya BBM, uang jalan & premi.'
                         : null),
@@ -110,6 +112,9 @@ class RitLogsRelationManager extends RelationManager
                     ->native(false)
                     ->options(['1.0' => '1 hari penuh', '0.5' => '½ hari'])
                     ->default('1.0')
+                    ->live()
+                    ->afterStateUpdated(fn (Get $get, Set $set, $livewire, string $operation) => $operation === 'create'
+                        ? \App\Filament\Support\OperationalCostFields::fillDefaults($get, $set, $livewire->getOwnerRecord()) : null)
                     ->helperText('Dasar tagihan sewa harian.')
                     ->visible(fn ($livewire): bool => $livewire->getOwnerRecord()->satuan() === 'per_hari')
                     ->required(fn ($livewire): bool => $livewire->getOwnerRecord()->satuan() === 'per_hari'),
@@ -120,89 +125,13 @@ class RitLogsRelationManager extends RelationManager
                     ->step(0.1)
                     ->suffix('L')
                     ->live(onBlur: true)
-                    ->helperText('Liter yang benar-benar dipakai (catatan operasional). Bila "Biaya hari ini berbeda" aktif, dipakai untuk perkiraan biaya di bawah.'),
+                    ->helperText('Liter yang benar-benar dipakai (catatan operasional).'),
 
-                Toggle::make('override_biaya')
-                    ->label('Biaya hari ini berbeda dari standar kontrak')
-                    ->helperText('Hanya mengubah perkiraan. Biaya tidak dijurnal dari sini — keuangan mencatat biaya yang benar-benar dibayar di menu Transaksi & Beban (pilih unitnya).')
-                    ->default(false)
-                    ->live()
-                    ->columnSpanFull(),
-
-                TextInput::make('uang_jalan_supir')
-                    ->label('Uang Jalan (override)')
-                    ->rupiah()
-                    ->visible(fn (Get $get): bool => (bool) $get('override_biaya'))
-                    ->live(onBlur: true),
-
-                TextInput::make('uang_makan_supir')
-                    ->label('Uang Makan (override)')
-                    ->rupiah()
-                    ->visible(fn (Get $get): bool => (bool) $get('override_biaya'))
-                    ->live(onBlur: true),
-
-                TextInput::make('premi_supir')
-                    ->label('Premi (override)')
-                    ->rupiah()
-                    ->visible(fn (Get $get): bool => (bool) $get('override_biaya'))
-                    ->live(onBlur: true)
-                    ->columnSpanFull(),
-
-                Placeholder::make('cost_preview')
-                    ->label('Perkiraan Biaya (standar kontrak, tidak dijurnal)')
-                    ->content(function ($livewire, Get $get): HtmlString {
-                        $contract = $livewire->getOwnerRecord();
-                        if (! $contract) {
-                            return new HtmlString('<div style="opacity:0.6;">Kontrak tidak ditemukan.</div>');
-                        }
-
-                        if (! $contract->includesBbm() && ! $contract->includesOperator()) {
-                            return new HtmlString('<div style="opacity:0.6;">Kontrak tipe <strong>Alat Saja</strong> — tidak ada biaya operasional dari PT.</div>');
-                        }
-
-                        $service = app(OperationalCostService::class);
-                        $company = Filament::getTenant();
-                        $hargaBbm = $service->resolveHargaBbm($contract->harga_bbm_per_liter, $company);
-
-                        $cost = $service->calculateRitCost([
-                            'rit_count'           => $get('rit_count'),
-                            'override_biaya'      => (bool) $get('override_biaya'),
-                            'include_bbm'         => $contract->includesBbm(),
-                            'include_operator'    => $contract->includesOperator(),
-                            'bbm_liter_per_rit'   => $contract->bbm_liter_per_rit,
-                            'harga_bbm_per_liter' => $hargaBbm,
-                            'gaji_supir_per_hari' => $contract->gaji_supir_per_hari,
-                            'uang_makan_per_hari' => $contract->uang_makan_per_hari,
-                            'uang_jalan_per_rit'  => $contract->uang_jalan_per_rit,
-                            'premi_per_rit'       => $contract->premi_per_rit,
-                            'override_solar_liter'=> $get('solar_liter'),
-                            'override_uang_jalan' => $get('uang_jalan_supir'),
-                            'override_uang_makan' => $get('uang_makan_supir'),
-                            'override_premi'      => $get('premi_supir'),
-                        ]);
-
-                        $fmt = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
-
-                        return new HtmlString(
-                            '<div style="font-size:13px;line-height:1.7;padding:8px 12px;background:rgba(127,127,127,0.06);border-radius:6px;">'
-                            . '<div>BBM: <strong>' . $fmt($cost['bbm']) . '</strong></div>'
-                            . '<div>Gaji supir: <strong>' . $fmt($cost['gaji']) . '</strong></div>'
-                            . '<div>Uang makan: <strong>' . $fmt($cost['makan']) . '</strong></div>'
-                            . '<div>Uang jalan: <strong>' . $fmt($cost['uang_jalan']) . '</strong></div>'
-                            . '<div>Premi: <strong>' . $fmt($cost['premi']) . '</strong></div>'
-                            . '<div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(127,127,127,0.25);">Total: <strong>' . $fmt($cost['total']) . '</strong></div>'
-                            . '</div>'
-                        );
-                    })
-                    ->columnSpanFull(),
+                \App\Filament\Support\OperationalCostFields::section(['gaji', 'makan', 'uang_jalan', 'premi', 'solar']),
 
                 Textarea::make('notes')
                     ->label('Catatan')
                     ->rows(2)
-                    ->columnSpanFull(),
-
-                FileUpload::make('bukti_tf_path')
-                    ->buktiTf()
                     ->columnSpanFull(),
             ]);
     }
@@ -273,13 +202,16 @@ class RitLogsRelationManager extends RelationManager
                     ->label('Input Ritase')
                     ->mutateDataUsing(fn (array $data): array => array_merge($data, [
                         'created_by' => auth()->id(),
-                    ])),
+                    ]))
+                    ->using(fn (array $data, $livewire) => \App\Filament\Support\OperationalCostFields::createWith($data, $livewire->getRelationship())),
             ])
             ->recordActions([
                 Action::make('lihat_bukti')->liatBukti(),
 
                 EditAction::make()
-                    ->visible(fn ($record): bool => $record->invoice_id === null),
+                    ->visible(fn ($record): bool => $record->invoice_id === null)
+                    ->mutateRecordDataUsing(fn (array $data, $record): array => \App\Filament\Support\OperationalCostFields::fillFromRecord($data, $record))
+                    ->using(fn ($record, array $data) => \App\Filament\Support\OperationalCostFields::updateWith($record, $data)),
                 DeleteAction::make()
                     ->visible(fn ($record): bool => $record->invoice_id === null),
             ]);

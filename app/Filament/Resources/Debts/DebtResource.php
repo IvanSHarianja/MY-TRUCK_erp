@@ -16,6 +16,7 @@ use BackedEnum;
 use Filament\Actions\ViewAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater;
@@ -148,7 +149,12 @@ class DebtResource extends Resource
                         Select::make('disbursement_account_id')->label('Dana Diterima di (opsional)')->native(false)
                             ->options(fn () => Account::cashAccounts($tenantId())->mapWithKeys(fn ($a) => [$a->id => "[{$a->code}] {$a->name}"])->all())
                             ->helperText('Isi bila dana pinjaman baru masuk rekening → jurnal Dr Kas / Cr Hutang. Kosongkan untuk hutang lama yang sudah tercatat.')
-                            ->visibleOn('create'),
+                            ->visibleOn('create')
+                            ->live(),
+                        FileUpload::make('bukti_tf_path')->buktiTf()
+                            ->label('Bukti Dana Masuk (opsional)')
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && filled($get('disbursement_account_id')))
+                            ->columnSpanFull(),
 
                         Repeater::make('jadwal')->label('Jadwal Cicilan')
                             ->helperText('Terisi otomatis dari pokok, bunga & tenor. Ubah pokok atau bunga per baris sesuai surat perjanjian — '
@@ -264,7 +270,7 @@ class DebtResource extends Resource
     {
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
-                ->with(['nextInstallment', 'payableAccount'])
+                ->with(['nextInstallment', 'payableAccount', 'disbursementJournal'])
                 ->withSum(['installments as sisa_pokok' => fn ($i) => $i->where('status', 'belum')], 'pokok')
                 ->withCount(['installments', 'installments as lunas_count' => fn ($i) => $i->where('status', 'lunas')]))
             ->defaultSort('id', 'desc')
@@ -297,7 +303,10 @@ class DebtResource extends Resource
                     ->query(fn (Builder $query) => $query->whereHas('installments', fn ($i) => $i->where('status', 'belum')
                         ->whereDate('due_date', '<=', Carbon::today()->addDays(DebtInstallment::SOON_DAYS)))),
             ])
-            ->recordActions([ViewAction::make()->label('Jadwal & Bayar')]);
+            ->recordActions([
+                ViewAction::make()->label('Jadwal & Bayar'),
+                \Filament\Actions\Action::make('lihat_bukti')->liatBukti()->label('Bukti Pencairan'),
+            ]);
     }
 
     public static function getRelations(): array

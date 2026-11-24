@@ -153,6 +153,8 @@ class JournalEntriesTable
                     ]),
             ])
             ->recordActions([
+                Action::make('lihat_bukti')->liatBukti(),
+
                 Action::make('post')
                     ->icon(Heroicon::CheckCircle)
                     ->color('success')
@@ -164,10 +166,14 @@ class JournalEntriesTable
                     ->requiresConfirmation()
                     ->modalHeading(fn (JournalEntry $record): string => static::isPendingTransfer($record)
                         ? ($record->document_type === 'saldo_awal' ? 'Setujui saldo awal?' : 'Setujui pindah dana?') : 'Post Jurnal')
-                    ->modalDescription(fn (JournalEntry $record): string => static::isPendingTransfer($record)
-                        ? 'Rp ' . number_format((float) $record->total_amount, 0, ',', '.') . ' — ' . $record->description
-                            . '. Setelah di-post, saldo rekening berubah dan jurnal hanya bisa di-void.'
-                        : 'Setelah di-post, jurnal tidak bisa diedit lagi. Hanya bisa di-void (dibalik).')
+                    ->modalDescription(fn (JournalEntry $record): \Illuminate\Support\HtmlString => new \Illuminate\Support\HtmlString(
+                        (static::isPendingTransfer($record)
+                            ? e('Rp ' . number_format((float) $record->total_amount, 0, ',', '.') . ' — ' . $record->description
+                                . '. Setelah di-post, saldo rekening berubah dan jurnal hanya bisa di-void.')
+                            : 'Setelah di-post, jurnal tidak bisa diedit lagi. Hanya bisa di-void (dibalik).')
+                        . ($record->bukti_tf_url
+                            ? '<br><a href="' . e($record->bukti_tf_url) . '" target="_blank" class="text-primary-600 underline">Lihat bukti transfer</a>'
+                            : (static::isPendingTransfer($record) ? '<br><em>Belum ada bukti transfer dilampirkan.</em>' : ''))))
                     // Sidik isi saat jendela dibuka — tolak bila draft diubah sebelum dikonfirmasi.
                     ->fillForm(fn (JournalEntry $record): array => ['fingerprint' => $record->contentFingerprint()])
                     ->schema([\Filament\Forms\Components\Hidden::make('fingerprint')])

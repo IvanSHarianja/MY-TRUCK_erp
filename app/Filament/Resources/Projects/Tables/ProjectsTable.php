@@ -107,6 +107,24 @@ class ProjectsTable
             ])
             ->recordActions([
                 ActionGroup::make([
+                    // Bukti transfer DP — tersimpan di jurnal DP (bisa lebih dari satu DP).
+                    Action::make('bukti_dp')
+                        ->label('Bukti DP')
+                        ->icon(Heroicon::OutlinedPhoto)
+                        ->color('info')
+                        ->visible(fn (Project $r): bool => self::dpJournalsWithBukti($r)->isNotEmpty())
+                        ->modalHeading(fn (Project $r) => "Bukti transfer DP — {$r->project_number}")
+                        ->modalContent(fn (Project $r) => new \Illuminate\Support\HtmlString(
+                            '<ul style="display:grid;gap:.5rem">' . self::dpJournalsWithBukti($r)->map(fn ($j) => sprintf(
+                                '<li>%s · Rp %s · <a href="%s" target="_blank" class="text-primary-600 underline">Lihat bukti</a>%s</li>',
+                                e($j->entry_date->format('d/m/Y')),
+                                number_format((float) $j->total_amount, 0, ',', '.'),
+                                e($j->bukti_tf_url),
+                                $j->status === 'void' ? ' <em>(void)</em>' : '',
+                            ))->implode('') . '</ul>'))
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Tutup'),
+
                     // Terima DP
                     Action::make('terima_dp')
                         ->label('Terima DP')
@@ -327,5 +345,17 @@ class ProjectsTable
                 ->icon(Heroicon::EllipsisVertical)
                 ->button(),
             ]);
+    }
+
+    /** Jurnal DP proyek yang punya bukti transfer. */
+    private static function dpJournalsWithBukti(Project $project): \Illuminate\Support\Collection
+    {
+        return \App\Models\JournalEntry::withoutGlobalScopes()
+            ->where('company_id', $project->company_id)
+            ->fromSource($project)
+            ->where('document_number', 'like', 'DP-%')
+            ->whereNotNull('bukti_tf_path')
+            ->orderBy('entry_date')
+            ->get();
     }
 }

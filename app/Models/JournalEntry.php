@@ -58,6 +58,7 @@ class JournalEntry extends Model
         '/^REV-J\d{4}-/i',                      // jurnal pembalik
         '/^HT\d{4}-\d+/i',                      // hutang & cicilan HT{YYMM}-NNN(/ke)
         '/^TUTUP-\d{4}/i',                      // jurnal penutup tahunan
+        '/^BOP-\d+/i',                          // biaya operasional dari log harian (BOP-{pengajuan})
     ];
 
     public static function isSystemDocumentNumber(?string $documentNumber): bool
@@ -172,6 +173,8 @@ class JournalEntry extends Model
 
         return md5(json_encode([
             (string) $this->entry_date, (string) $this->description, (string) $this->document_type, $lines->all(),
+            // Bukti transfer ikut: mengganti bukti setelah Owner membuka konfirmasi = isi berubah.
+            (string) $this->bukti_tf_path,
         ]));
     }
 

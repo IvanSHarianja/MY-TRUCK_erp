@@ -40,6 +40,22 @@
             <td class="text-right">{{ $fmt($totalAsetTetap) }}</td>
         </tr>
 
+        @if ($asetTidakLancarLain->isNotEmpty())
+        <tr class="section">
+            <td colspan="2">ASET TIDAK LANCAR LAINNYA</td>
+        </tr>
+        @foreach ($asetTidakLancarLain as $row)
+            <tr>
+                <td class="indent">{{ $row->code }} {{ $row->name }}</td>
+                <td class="text-right">{{ $fmt($row->nilai) }}</td>
+            </tr>
+        @endforeach
+        <tr class="subtotal">
+            <td>Total Aset Tidak Lancar Lainnya</td>
+            <td class="text-right">{{ $fmt($totalAsetTidakLancarLain) }}</td>
+        </tr>
+        @endif
+
         <tr class="grand">
             <td>TOTAL ASET</td>
             <td class="text-right">Rp {{ $fmt($totalAset) }}</td>

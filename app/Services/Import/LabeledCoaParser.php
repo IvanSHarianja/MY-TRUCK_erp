@@ -245,7 +245,12 @@ class LabeledCoaParser
             'kewajiban'  => str_contains($sub, 'panjang') ? 'kewajiban_panjang' : 'kewajiban_lancar',
             'ekuitas'    => 'ekuitas',
             'pendapatan' => preg_match('/lain|bunga|non usaha|non-usaha/', $text) ? 'pendapatan_lain' : 'pendapatan_usaha',
-            default      => preg_match('/pokok|hpp/', $sub) ? 'beban_hpp' : 'beban_operasional',
+            default      => match (true) {
+                (bool) preg_match('/pokok|hpp/', $sub) => 'beban_hpp',
+                (bool) preg_match('/pajak penghasilan|pph badan|pph final/', $text) => 'beban_pajak',
+                (bool) preg_match('/bunga|lain-lain|non usaha|non-usaha|di luar usaha/', $text) => 'beban_lain',
+                default => 'beban_operasional',
+            },
         };
     }
 

@@ -58,7 +58,7 @@ class PdfController extends Controller
             'month'      => $month,
             'balances'   => $balances,
             'totals'     => $totals,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::asOf($year, $month),
         ])->setPaper('a4');
 
         return $pdf->stream("Neraca-Saldo-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -138,7 +138,7 @@ class PdfController extends Controller
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::range($year, $month),
         ]))->setPaper('a4');
 
         return $pdf->stream("Laba-Rugi-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -158,7 +158,7 @@ class PdfController extends Controller
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::range($year, $month),
         ]))->setPaper('a4', 'landscape');  // landscape karena matrix lebar
 
         return $pdf->stream("Laba-Rugi-per-Lini-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -175,20 +175,15 @@ class PdfController extends Controller
 
         $report = app(IncomeStatementByAssetService::class)->getReport($tenant->id, $year, $month);
 
-        // Filter type kalau ada
-        if ($type) {
-            $report['assets'] = array_values(array_filter(
-                $report['assets'],
-                fn ($row) => $row['type'] === $type,
-            ));
-        }
+        // Filter jenis; total dihitung ulang dari baris yang dicetak.
+        $report = IncomeStatementByAssetService::applyFilters($report, $type ?: null);
 
         $pdf = Pdf::loadView('pdf.reports.income-statement-by-asset', array_merge($report, [
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
             'typeFilter'  => $type,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::range($year, $month),
         ]))->setPaper('a4', 'landscape');  // landscape supaya 8 kolom muat
 
         return $pdf->stream("Laba-Rugi-per-Unit-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -208,7 +203,7 @@ class PdfController extends Controller
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::asOf($year, $month),
         ]))->setPaper('a4');
 
         return $pdf->stream("Neraca-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -228,7 +223,7 @@ class PdfController extends Controller
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::range($year, $month),
         ]))->setPaper('a4');
 
         return $pdf->stream("Perubahan-Ekuitas-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -248,7 +243,7 @@ class PdfController extends Controller
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::month($year, $month),
         ]))->setPaper('a4');
 
         return $pdf->stream("Arus-Kas-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");
@@ -268,7 +263,7 @@ class PdfController extends Controller
             'company'     => $tenant,
             'year'        => $year,
             'month'       => $month,
-            'periodLabel' => $this->periodLabel($year, $month),
+            'periodLabel' => \App\Support\ReportPeriod::month($year, $month),
         ]))->setPaper('a4');
 
         return $pdf->stream("Arus-Kas-LAK-{$tenant->slug}-{$year}-" . ($month ?? 'YTD') . ".pdf");

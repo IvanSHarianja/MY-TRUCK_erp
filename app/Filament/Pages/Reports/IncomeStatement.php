@@ -135,9 +135,7 @@ class IncomeStatement extends Page implements HasForms
             $this->businessUnitId,
         );
 
-        $periodLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year}";
+        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
 
         $unitLabel = $this->businessUnitId
             ? BusinessUnit::find($this->businessUnitId)?->name

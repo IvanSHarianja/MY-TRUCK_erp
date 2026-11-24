@@ -46,7 +46,15 @@ class MaterialsTable
                     ->label('Stok')
                     ->numeric(decimalPlaces: 2)
                     ->alignEnd()
-                    ->color(fn ($state) => (float) $state <= 0 ? 'danger' : 'success')
+                    ->sortable()
+                    ->color(fn (\App\Models\Material $record): string => match ($record->stockStatus()) {
+                        'habis' => 'danger', 'menipis' => 'warning', default => 'success',
+                    })
+                    ->description(fn (\App\Models\Material $record): ?string => match ($record->stockStatus()) {
+                        'habis'   => 'Habis',
+                        'menipis' => 'Menipis (min. ' . rtrim(rtrim(number_format((float) $record->stok_minimum, 2, ',', '.'), '0'), ',') . ')',
+                        default   => null,
+                    })
                     ->weight('semibold'),
                 TextColumn::make('current_mac')
                     ->label('MAC (Harga Pokok)')
@@ -70,11 +78,17 @@ class MaterialsTable
                         'kg'  => 'Kilogram',
                         'rit' => 'Rit',
                         'pcs' => 'Pcs',
+                        'liter' => 'Liter',
+                        'set' => 'Set',
                     ]),
                 TernaryFilter::make('is_active')->label('Status Aktif'),
+                \Filament\Tables\Filters\Filter::make('stok_menipis')
+                    ->label('Stok habis / menipis')
+                    ->toggle()
+                    ->query(fn ($query) => $query->stokMenipis()),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()->label('Buka / Kartu Stok'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

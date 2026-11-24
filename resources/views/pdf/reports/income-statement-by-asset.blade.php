@@ -77,6 +77,22 @@
                         @endif
                     </td>
                 </tr>
+                @if (! ($filtered ?? false) && isset($untagged))
+                    <tr style="font-style: italic;">
+                        <td colspan="2">Tidak ditandai unit</td>
+                        <td class="text-right">{{ $fmt($untagged['revenue']) }}</td>
+                        <td class="text-right">{{ $fmt($untagged['hpp']) }}</td>
+                        <td class="text-right">{{ $signed($untagged['laba_kotor']) }}</td>
+                        <td class="text-right">{{ $fmt($untagged['beban_op']) }}</td>
+                        <td class="text-right">{{ $signed($untagged['laba_bersih']) }}</td>
+                        <td></td>
+                    </tr>
+                    <tr style="font-weight: 700;">
+                        <td colspan="6">LABA (RUGI) BERSIH PERUSAHAAN</td>
+                        <td class="text-right">{{ $signed($labaPerusahaan) }}</td>
+                        <td></td>
+                    </tr>
+                @endif
             </tbody>
         </table>
 

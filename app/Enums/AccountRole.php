@@ -88,7 +88,10 @@ enum AccountRole: string
     case OpexPajakPerizinan      = 'opex_pajak_perizinan';    // 552600
     case OpexBunga               = 'opex_bunga';              // 552700
     case OpexKerugianPiutang     = 'opex_kerugian_piutang';   // 552800
-    case OpexLain                = 'opex_lain';               // 553000
+    case OpexLain                = 'opex_lain';               // 553000 (beban lain-lain / non-operasi)
+
+    // === PAJAK PENGHASILAN ===
+    case BebanPajakPenghasilan   = 'beban_pajak_penghasilan'; // 554100 PPh badan / final UMKM
 
     // === PENUTUP ===
     case ClosingIkhtisar         = 'closing_ikhtisar';        // 959000
@@ -153,6 +156,7 @@ enum AccountRole: string
             self::OpexBunga            => 'Beban Bunga Leasing / Bank',
             self::OpexKerugianPiutang  => 'Beban Kerugian Piutang',
             self::OpexLain             => 'Beban Lain-lain',
+            self::BebanPajakPenghasilan => 'Beban Pajak Penghasilan (PPh)',
             self::ClosingIkhtisar      => 'Ikhtisar Laba Rugi',
         };
     }
@@ -200,9 +204,13 @@ enum AccountRole: string
 
             in_array($this, [
                 self::OpexPenyusutan, self::OpexGaji, self::OpexAsuransiArmada, self::OpexSewaKantor,
-                self::OpexAdmin, self::OpexPajakPerizinan, self::OpexBunga,
-                self::OpexKerugianPiutang, self::OpexLain,
+                self::OpexAdmin, self::OpexPajakPerizinan,
+                self::OpexKerugianPiutang,
             ], true) => '8. Beban Operasional',
+
+            in_array($this, [
+                self::OpexBunga, self::OpexLain, self::BebanPajakPenghasilan,
+            ], true) => '8b. Beban Lain-lain & Pajak',
 
             default => '9. Lainnya',
         };
@@ -279,6 +287,7 @@ enum AccountRole: string
             '552700' => self::OpexBunga->value,
             '552800' => self::OpexKerugianPiutang->value,
             '553000' => self::OpexLain->value,
+            '554100' => self::BebanPajakPenghasilan->value,
             // Penutup
             '959000' => self::ClosingIkhtisar->value,
         ];
@@ -348,8 +357,13 @@ enum AccountRole: string
             // Beban Operasional
             self::OpexPenyusutan, self::OpexGaji, self::OpexAsuransiArmada,
             self::OpexSewaKantor, self::OpexAdmin, self::OpexPajakPerizinan,
-            self::OpexBunga, self::OpexKerugianPiutang,
-            self::OpexLain                                    => 'beban_operasional',
+            self::OpexKerugianPiutang                         => 'beban_operasional',
+
+            // Beban di luar usaha utama (SAK EMKM/ETAP: di bawah Laba Usaha)
+            self::OpexBunga, self::OpexLain                   => 'beban_lain',
+
+            // Pajak penghasilan (baris terakhir sebelum Laba Bersih)
+            self::BebanPajakPenghasilan                       => 'beban_pajak',
 
             // Penutup
             self::ClosingIkhtisar                             => 'penutup',
@@ -367,7 +381,8 @@ enum AccountRole: string
             'kewajiban_lancar', 'kewajiban_panjang' => 'kewajiban',
             'ekuitas'                             => 'ekuitas',
             'pendapatan_usaha', 'pendapatan_lain' => 'pendapatan',
-            'beban_hpp', 'beban_operasional'      => 'beban',
+            'beban_hpp', 'beban_operasional',
+            'beban_lain', 'beban_pajak'           => 'beban',
             'penutup'                             => 'penutup',
         };
     }
@@ -410,8 +425,9 @@ enum AccountRole: string
             self::PayableLeasingPendek                        => 'pendanaan',
 
             // Non-kas — beban akrual & closing
+            self::EquityLabaDitahan, self::EquityLabaBerjalan => 'pendanaan',
+
             self::OpexPenyusutan, self::OpexKerugianPiutang,
-            self::EquityLabaDitahan, self::EquityLabaBerjalan,
             self::ClosingIkhtisar                             => 'non_kas',
 
             // Sisanya: operasi (kas, piutang, utang usaha, revenue, cogs, opex biasa)
@@ -577,6 +593,9 @@ enum AccountRole: string
             'beban administrasi'            => self::OpexAdmin,
             'administrasi & umum'           => self::OpexAdmin,
             'admin umum'                    => self::OpexAdmin,
+            'pajak penghasilan'             => self::BebanPajakPenghasilan,
+            'pph badan'                     => self::BebanPajakPenghasilan,
+            'pph final'                     => self::BebanPajakPenghasilan,
             'beban pajak & perizinan'       => self::OpexPajakPerizinan,
             'beban pajak'                   => self::OpexPajakPerizinan,
             'pajak & perizinan'             => self::OpexPajakPerizinan,

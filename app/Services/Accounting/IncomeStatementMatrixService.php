@@ -62,29 +62,44 @@ class IncomeStatementMatrixService
             ->groupBy('a.id', 'a.code', 'a.name', 'a.category', 'a.sub_category', 'a.normal_balance', 'bu_id')
             ->get();
 
+        // Lini yang sudah dinonaktifkan tetapi punya transaksi di periode ini tetap
+        // dapat kolom — dulu "Undefined array key" (halaman error) atau total ≠ jumlah kolom.
+        $usedBuIds = $query->pluck('bu_id')->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+        $businessUnits = BusinessUnit::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $usedBuIds ?: [0]))
+            ->orderBy('code')
+            ->get();
+        $columns = $businessUnits->pluck('id')->push($tanpaLiniId)->all();
+
         // Init struktur
         $revenuePerLini = array_fill_keys($columns, 0.0);
         $totalHppPerLini = array_fill_keys($columns, 0.0);
         $totalBebanOpPerLini = array_fill_keys($columns, 0.0);
+        $totalLainPerLini = array_fill_keys($columns, 0.0);   // pendapatan lain − beban lain − pajak
 
         // Group per akun pendapatan
         $revenueRows = [];     // ['code', 'name', perLini[id => amt], total]
         $hppRows = [];
         $bebanOpRows = [];
+        $lainRows = [];        // nilai bertanda: pendapatan lain (+), beban lain & pajak (−)
 
         $byAccount = $query->groupBy('account_id');
 
         foreach ($byAccount as $accountId => $rows) {
             $first = $rows->first();
-            $isPendapatan = $first->category === 'pendapatan';
+            // Sama dengan Laba Rugi ringkasan (bertingkat): setiap akun masuk satu seksi.
+            $isLain = ($first->category === 'pendapatan' && $first->sub_category === 'pendapatan_lain')
+                || ($first->category === 'beban' && in_array($first->sub_category, ['beban_lain', 'beban_pajak'], true));
+            $isPendapatan = $first->category === 'pendapatan' && ! $isLain;
             $isHpp = $first->category === 'beban' && $first->sub_category === 'beban_hpp';
-            $isOp  = $first->category === 'beban' && $first->sub_category === 'beban_operasional';
+            $isOp  = $first->category === 'beban' && ! $isHpp && ! $isLain;
 
             $perLini = array_fill_keys($columns, 0.0);
             foreach ($rows as $row) {
                 $netCredit = (float) $row->total_kredit - (float) $row->total_debit;
                 $netDebit  = (float) $row->total_debit - (float) $row->total_kredit;
-                $value = $isPendapatan ? $netCredit : $netDebit;
+                $value = $isPendapatan ? $netCredit : ($isLain ? $netCredit : $netDebit);
                 $buId  = (int) $row->bu_id;
                 $perLini[$buId] = ($perLini[$buId] ?? 0) + $value;
             }
@@ -117,6 +132,11 @@ class IncomeStatementMatrixService
                 foreach ($perLini as $buId => $amt) {
                     $totalBebanOpPerLini[$buId] += $amt;
                 }
+            } elseif ($isLain) {
+                $lainRows[] = $rowData;
+                foreach ($perLini as $buId => $amt) {
+                    $totalLainPerLini[$buId] += $amt;
+                }
             }
         }
 
@@ -130,7 +150,7 @@ class IncomeStatementMatrixService
             $hpp = (float) ($totalHppPerLini[$buId] ?? 0);
             $op  = (float) ($totalBebanOpPerLini[$buId] ?? 0);
             $lk  = $rev - $hpp;
-            $lb  = $lk - $op;
+            $lb  = $lk - $op + (float) ($totalLainPerLini[$buId] ?? 0);
             $mrg = $rev > 0 ? round($lb / $rev * 100, 1) : null;
             $labaKotorPerLini[$buId] = $lk;
             $labaBersihPerLini[$buId] = $lb;
@@ -142,13 +162,16 @@ class IncomeStatementMatrixService
         $totalHpp       = array_sum($totalHppPerLini);
         $totalBebanOp   = array_sum($totalBebanOpPerLini);
         $totalLabaKotor = $totalRevenue - $totalHpp;
-        $totalLabaBersih = $totalLabaKotor - $totalBebanOp;
+        $totalLain      = array_sum($totalLainPerLini);
+        $totalLabaBersih = $totalLabaKotor - $totalBebanOp + $totalLain;
         $totalMargin = $totalRevenue > 0 ? round($totalLabaBersih / $totalRevenue * 100, 1) : null;
 
         // Check apakah ada transaksi "Tanpa Lini" (BU id = 0)
-        $hasTanpaLini = ($revenuePerLini[$tanpaLiniId] ?? 0) > 0
-            || ($totalHppPerLini[$tanpaLiniId] ?? 0) > 0
-            || ($totalBebanOpPerLini[$tanpaLiniId] ?? 0) > 0;
+        // Nilai negatif (koreksi) juga harus tampil — kalau kolom disembunyikan, total ≠ jumlah kolom.
+        $hasTanpaLini = abs($revenuePerLini[$tanpaLiniId] ?? 0) >= 0.005
+            || abs($totalHppPerLini[$tanpaLiniId] ?? 0) >= 0.005
+            || abs($totalBebanOpPerLini[$tanpaLiniId] ?? 0) >= 0.005
+            || abs($totalLainPerLini[$tanpaLiniId] ?? 0) >= 0.005;
 
         return [
             'businessUnits' => $businessUnits,
@@ -159,6 +182,9 @@ class IncomeStatementMatrixService
             'revenueRows'         => $revenueRows,
             'hppRows'             => $hppRows,
             'bebanOpRows'         => $bebanOpRows,
+            'lainRows'            => $lainRows,
+            'totalLainPerLini'    => $totalLainPerLini,
+            'totalLain'           => $totalLain,
 
             'revenuePerLini'      => $revenuePerLini,
             'totalHppPerLini'     => $totalHppPerLini,

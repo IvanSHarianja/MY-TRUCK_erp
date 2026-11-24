@@ -95,6 +95,12 @@ class JournalEntryForm
                             ->rows(2)
                             ->columnSpanFull(),
 
+                        // Bukti transfer / kuitansi — wajib dilihat Owner saat menyetujui pindah dana.
+                        \Filament\Forms\Components\FileUpload::make('bukti_tf_path')
+                            ->buktiTf()
+                            ->helperText('Mis. bukti transfer pindah dana antar rekening atau kuitansi. Terlihat oleh Owner saat menyetujui.')
+                            ->columnSpanFull(),
+
                         Hidden::make('period_year')->default(now()->year),
                         Hidden::make('period_month')->default(now()->month),
                     ]),

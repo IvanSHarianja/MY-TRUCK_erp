@@ -114,9 +114,7 @@ class IncomeStatementMatrix extends Page implements HasForms
             $this->month,
         );
 
-        $periodLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year}";
+        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
 
         return array_merge($report, [
             'periodLabel' => $periodLabel,

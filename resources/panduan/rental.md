@@ -20,8 +20,7 @@ Buka kontrak → bagian log → **Input Jam Kerja**. Isi tanggal, operator, dan 
 - Log pertama sebuah alat: isi HM Awal sesuai angka di meter.
 - HM Awal hanya diubah bila alat sempat jalan di luar log (HM lebih besar); HM Awal yang lebih kecil dari HM terakhir ditolak.
 
-- Log **tidak menjurnal biaya**. **Perkiraan Biaya** di form menampilkan biaya standar kontrak; aktifkan **Biaya hari ini berbeda dari standar kontrak** bila ingin perkiraannya memakai angka hari itu.
-- Biaya yang benar-benar dibayar (solar, gaji/uang makan, premi operator) dicatat keuangan di **Transaksi & Beban** dengan **Lini Bisnis** *RENT* dan **Unit** alat beratnya — angka inilah yang masuk Laba Rugi. Lihat bagian *Biaya: standar vs aktual* di [Kontrak Armada](#armada).
+- Di bagian **Biaya yang harus dibayar keuangan**, isi gaji, uang makan, premi, dan solar (tunai) operator hari itu — terisi otomatis dari standar kontrak (premi mengikuti jam kerja), ubah bila berbeda. Biaya ini masuk menu **Biaya Operasional** untuk dibayar keuangan; log sendiri tidak menjurnal biaya. Lihat [Biaya Operasional](#biaya-operasional).
 - Jurnal biaya lama **BBK-RL-…** (dari log sebelum aturan ini) tetap tercatat; void di Jurnal Umum bila biaya aktualnya juga sudah dicatat.
 - Rentang HM tidak boleh tumpang tindih dengan log lain untuk unit yang sama.
 - Bila unit memakai penyusutan **Per Jam Kerja**, penyusutannya ikut dijurnal otomatis.

@@ -191,9 +191,7 @@ class IncomeStatementUnified extends Page implements HasForms
         $tenant = Filament::getTenant();
         $tenantId = $tenant->getKey();
 
-        $periodLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year}";
+        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
 
         $base = [
             'activeTab'   => $this->activeTab,
@@ -224,19 +222,8 @@ class IncomeStatementUnified extends Page implements HasForms
             $tenantId, $this->year, $this->month,
         );
 
-        // Filter by asset type
-        if ($this->assetTypeFilter) {
-            $report['assets'] = array_values(array_filter(
-                $report['assets'],
-                fn ($row) => $row['type'] === $this->assetTypeFilter,
-            ));
-        }
-
-        // Filter default: hanya aset dengan aktivitas jurnal
-        $report['assets'] = array_values(array_filter(
-            $report['assets'],
-            fn ($row) => $row['has_activity'],
-        ));
+        // Filter jenis aset + hanya aset dengan aktivitas; total dihitung ulang dari baris yang tampil.
+        $report = IncomeStatementByAssetService::applyFilters($report, $this->assetTypeFilter, onlyWithActivity: true);
 
         return array_merge($base, $report, ['typeFilter' => $this->assetTypeFilter]);
     }

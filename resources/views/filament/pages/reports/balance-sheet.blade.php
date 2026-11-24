@@ -54,6 +54,21 @@
                                 <td class="text-right mono {{ $neg($totalAsetTetap) }}">{{ $fmt($totalAsetTetap) }}</td>
                             </tr>
 
+                            @if ($asetTidakLancarLain->isNotEmpty())
+                                <tr class="report-row-subcategory"><td colspan="3">Aset Tidak Lancar Lainnya</td></tr>
+                                @foreach ($asetTidakLancarLain as $row)
+                                    <tr>
+                                        <td class="code">{{ $row->code }}</td>
+                                        <td>{{ $row->name }}</td>
+                                        <td class="text-right mono {{ $neg($row->nilai) }}">{{ $fmt($row->nilai) }}</td>
+                                    </tr>
+                                @endforeach
+                                <tr class="report-row-subtotal">
+                                    <td colspan="2" class="text-right">Total Aset Tidak Lancar Lainnya</td>
+                                    <td class="text-right mono {{ $neg($totalAsetTidakLancarLain) }}">{{ $fmt($totalAsetTidakLancarLain) }}</td>
+                                </tr>
+                            @endif
+
                             <tr class="report-row-total">
                                 <td colspan="2" class="text-right">TOTAL ASET</td>
                                 <td class="text-right mono {{ $neg($totalAset) }}">{{ $fmt($totalAset) }}</td>
@@ -164,12 +179,21 @@
             @endif
         </div>
 
+        @if ($cerukan->isNotEmpty())
+            <div style="padding:0 1.5rem 0.5rem;">
+                <div class="report-note">
+                    ℹ️ Rekening bersaldo minus disajikan sebagai <strong>Cerukan bank</strong> di Kewajiban Lancar.
+                    Bila bukan cerukan sungguhan, biasanya saldo awal rekening itu belum dicatat — input lewat Jurnal Umum
+                    dengan Jenis Bukti <strong>Saldo Awal</strong>.
+                </div>
+            </div>
+        @endif
+
         @if ($asetLancar->contains(fn ($row) => $row->nilai < 0))
             <div style="padding:0 1.5rem 1rem;">
                 <div class="report-note">
-                    ⚠️ Ada akun aset lancar bersaldo minus (dalam kurung). Untuk rekening kas/bank, ini biasanya
-                    berarti saldo awal rekening tersebut belum dicatat — input lewat Jurnal Umum dengan
-                    Jenis Bukti <strong>Saldo Awal</strong>.
+                    ⚠️ Ada akun aset lancar bersaldo minus (dalam kurung) — periksa jurnalnya; mungkin saldo awal
+                    akun tersebut belum dicatat (Jurnal Umum, Jenis Bukti <strong>Saldo Awal</strong>).
                 </div>
             </div>
         @endif

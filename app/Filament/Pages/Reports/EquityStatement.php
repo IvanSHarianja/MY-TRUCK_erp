@@ -101,11 +101,11 @@ class EquityStatement extends Page implements HasForms
         $tenant = Filament::getTenant();
         $report = app(EquityStatementService::class)->getReport($tenant->getKey(), $this->year, $this->month);
 
-        $periodLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year}";
+        // Mutasi dihitung sejak 1 Januari s.d. akhir bulan terpilih.
+        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
 
         return array_merge($report, [
+            'year'        => $this->year,
             'periodLabel' => $periodLabel,
             'companyName' => $tenant->name,
         ]);

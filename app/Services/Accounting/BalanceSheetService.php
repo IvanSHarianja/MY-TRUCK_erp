@@ -54,15 +54,41 @@ class BalanceSheetService
         });
 
         // === ASET — pakai sub_category ===
-        $asetLancar = $balances->filter(fn ($r) => $r->category === 'aset' && $r->sub_category === 'aset_lancar')->values();
-        $asetTetap  = $balances->filter(fn ($r) => $r->category === 'aset' && $r->sub_category === 'aset_tetap')->values();
+        // Audit 2026-11-24 (gelombang 3):
+        //  - Rekening kas/bank bersaldo MINUS (cerukan) disajikan di kewajiban lancar,
+        //    bukan aset negatif.
+        //  - Uang Muka Pembelian Aset Tetap dipisah dari Aset Tetap (nilai buku) sebagai
+        //    "Aset Tidak Lancar Lainnya".
+        $cashIds = array_flip(\App\Models\Account::cashAccountIds($companyId));
+        $uangMukaIds = array_flip(array_filter(array_merge(
+            \App\Models\Account::idsByRole(\App\Enums\AccountRole::PrepaidFixedAsset, $companyId),
+            [\App\Models\Account::findPostableByCode('113100', $companyId)?->id],
+        )));
+
+        $asetLancarAll = $balances->filter(fn ($r) => $r->category === 'aset' && $r->sub_category === 'aset_lancar');
+        $cerukan = $asetLancarAll->filter(fn ($r) => isset($cashIds[$r->account_id]) && (float) $r->nilai < 0)
+            ->map(function ($r) {
+                $c = clone $r;
+                $c->name = 'Cerukan bank — ' . $r->name;
+                $c->nilai = -(float) $r->nilai;
+                $c->cerukan = true;
+
+                return $c;
+            })->values();
+        $asetLancar = $asetLancarAll->reject(fn ($r) => isset($cashIds[$r->account_id]) && (float) $r->nilai < 0)->values();
+
+        $asetTetapAll = $balances->filter(fn ($r) => $r->category === 'aset' && $r->sub_category === 'aset_tetap');
+        $asetTidakLancarLain = $asetTetapAll->filter(fn ($r) => isset($uangMukaIds[$r->account_id]))->values();
+        $asetTetap = $asetTetapAll->reject(fn ($r) => isset($uangMukaIds[$r->account_id]))->values();
 
         $totalAsetLancar = (float) $asetLancar->sum('nilai');
         $totalAsetTetap  = (float) $asetTetap->sum('nilai');
-        $totalAset       = $totalAsetLancar + $totalAsetTetap;
+        $totalAsetTidakLancarLain = (float) $asetTidakLancarLain->sum('nilai');
+        $totalAset       = $totalAsetLancar + $totalAsetTetap + $totalAsetTidakLancarLain;
 
         // === KEWAJIBAN ===
-        $kwjbLancar  = $balances->filter(fn ($r) => $r->category === 'kewajiban' && $r->sub_category === 'kewajiban_lancar')->values();
+        $kwjbLancar  = $balances->filter(fn ($r) => $r->category === 'kewajiban' && $r->sub_category === 'kewajiban_lancar')
+            ->concat($cerukan)->values();
         $kwjbPanjang = $balances->filter(fn ($r) => $r->category === 'kewajiban' && $r->sub_category === 'kewajiban_panjang')->values();
 
         $totalKwjbLancar  = (float) $kwjbLancar->sum('nilai');
@@ -74,7 +100,10 @@ class BalanceSheetService
         // berdasar kode → posting manual ke akun itu (mis. tutup buku manual)
         // hilang dari Neraca dan Neraca selisih. Laba yang belum dipindah
         // dihitung terpisah dari akun L/R di bawah, jadi tidak terhitung dua kali.
-        $ekuitas = $balances->filter(fn ($r) => $r->category === 'ekuitas')->values();
+        // Akun kategori PENUTUP (959000 Ikhtisar Laba Rugi) yang masih bersaldo — mis.
+        // tutup buku manual yang belum selesai — ikut ekuitas supaya Neraca tetap balance.
+        $ekuitas = $balances->filter(fn ($r) => $r->category === 'ekuitas'
+            || ($r->category === 'penutup' && abs((float) $r->nilai) >= 0.005))->values();
 
         $totalEkuitasBase = (float) $ekuitas->sum('nilai');
 
@@ -97,6 +126,8 @@ class BalanceSheetService
         return compact(
             'asetLancar', 'totalAsetLancar',
             'asetTetap',  'totalAsetTetap',
+            'asetTidakLancarLain', 'totalAsetTidakLancarLain',
+            'cerukan',
             'totalAset',
             'kwjbLancar', 'totalKwjbLancar',
             'kwjbPanjang','totalKwjbPanjang',

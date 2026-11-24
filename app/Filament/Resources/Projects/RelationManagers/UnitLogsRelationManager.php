@@ -74,6 +74,11 @@ class UnitLogsRelationManager extends RelationManager
                         ->mapWithKeys(fn ($a) => [$a->id => "[{$a->code}] {$a->name}"])->all() : [])
                     ->helperText('Kosong = kas utama.'),
 
+                \Filament\Forms\Components\FileUpload::make('bukti_tf_path')
+                    ->buktiTf()
+                    ->helperText('Bukti transfer / kuitansi biaya yang dibayar hari ini (opsional).')
+                    ->columnSpanFull(),
+
                 Placeholder::make('preview')
                     ->label('Total Biaya Hari Ini')
                     ->columnSpan(2)
@@ -114,6 +119,7 @@ class UnitLogsRelationManager extends RelationManager
                     ->using(fn (array $data): Model => $this->run(fn () => app(ProjectUnitLogService::class)->create($this->getOwnerRecord(), $data))),
             ])
             ->recordActions([
+                \Filament\Actions\Action::make('lihat_bukti')->liatBukti(),
                 EditAction::make()
                     ->using(fn (ProjectUnitLog $record, array $data): Model => $this->run(fn () => app(ProjectUnitLogService::class)->update($record, $data))),
                 DeleteAction::make()

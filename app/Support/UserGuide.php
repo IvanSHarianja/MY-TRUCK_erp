@@ -60,6 +60,7 @@ final class UserGuide
         ['key' => 'transaksi-beban', 'group' => 'Operasional', 'title' => 'Transaksi & Beban', 'pages' => [Pages\QuickTransaction::class]],
 
         ['key' => 'tagihan', 'group' => 'Keuangan', 'title' => 'Tagihan & Piutang', 'pages' => [Resources\Invoices\InvoiceResource::class]],
+        ['key' => 'biaya-operasional', 'group' => 'Keuangan', 'title' => 'Biaya Operasional (dari Log Harian)', 'pages' => [Resources\OperationalCosts\OperationalCostResource::class]],
         ['key' => 'hutang', 'group' => 'Keuangan', 'title' => 'Hutang & Cicilan', 'pages' => [Resources\Debts\DebtResource::class]],
         ['key' => 'jurnal-umum', 'group' => 'Keuangan', 'title' => 'Jurnal Umum', 'pages' => [Resources\JournalEntries\JournalEntryResource::class]],
         ['key' => 'laporan-harian', 'group' => 'Keuangan', 'title' => 'Laporan Harian Keuangan', 'pages' => [Reports\DailyReport::class]],

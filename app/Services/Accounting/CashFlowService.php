@@ -77,65 +77,71 @@ class CashFlowService
         $kasMasukPendanaan  = 0.0;
         $kasKeluarPendanaan = 0.0;
 
-        // Ambil semua jurnal entry yang menyentuh akun kas (kecuali saldo_awal)
-        $journalsWithKas = DB::table('journal_entries as je')
-            ->join('journal_entry_lines as jl', 'jl.journal_entry_id', '=', 'je.id')
+        // Semua baris jurnal yang menyentuh kas dalam periode (kecuali saldo_awal & pembalik).
+        // Audit 2026-11-24: dulu SELURUH nominal kas sebuah jurnal diberi satu kategori
+        // (akun lawan pertama) — bayar cicilan pokok + bunga masuk pendanaan semua.
+        // Sekarang nominal kas dibagi PROPORSIONAL ke setiap akun lawan (sama dengan LAK).
+        $lines = DB::table('journal_entry_lines as jl')
+            ->join('journal_entries as je', 'je.id', '=', 'jl.journal_entry_id')
+            ->join('accounts as a', 'a.id', '=', 'jl.account_id')
             ->where('je.company_id', $companyId)
             ->where('je.status', 'posted')
-            ->where('je.document_type', '!=', 'saldo_awal')
-            // Exclude pembalik supaya angka arus kas tidak terbalik dari void.
-            ->where('je.document_type', '!=', 'pembalik')
+            ->whereNotIn('je.document_type', ['saldo_awal', 'pembalik'])
             ->whereRaw('(je.period_year * 100 + je.period_month) BETWEEN ? AND ?', [$startKey, $endKey])
-            ->whereIn('jl.account_id', $kasAccountIds)
-            ->select('je.id', 'jl.debit', 'jl.kredit')
-            ->get();
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('journal_entry_lines as k')
+                ->whereColumn('k.journal_entry_id', 'je.id')->whereIn('k.account_id', $kasAccountIds))
+            ->get(['jl.journal_entry_id', 'jl.account_id', 'jl.debit', 'jl.kredit', 'a.category', 'a.cash_flow_category']);
 
-        // Kategori akun lawan semua jurnal sekaligus (dulu 1 query per baris kas).
-        $lawanByEntry = DB::table('journal_entry_lines as jl')
-            ->join('accounts as a', 'a.id', '=', 'jl.account_id')
-            ->whereIn('jl.journal_entry_id', $journalsWithKas->pluck('id')->unique()->all())
-            ->whereNotIn('jl.account_id', $kasAccountIds)
-            ->get(['jl.journal_entry_id', 'a.cash_flow_category'])
-            ->groupBy('journal_entry_id');
+        $kas = array_flip($kasAccountIds);
+        $totals = [
+            'operasi'   => ['in' => 0.0, 'out' => 0.0],
+            'investasi' => ['in' => 0.0, 'out' => 0.0],
+            'pendanaan' => ['in' => 0.0, 'out' => 0.0],
+        ];
 
-        foreach ($journalsWithKas as $row) {
-            $kasMasuk  = (float) $row->debit;
-            $kasKeluar = (float) $row->kredit;
-
-            if ($kasMasuk == 0 && $kasKeluar == 0) {
+        foreach ($lines->groupBy('journal_entry_id') as $entryLines) {
+            $lawan = $entryLines->reject(fn ($l) => isset($kas[$l->account_id]));
+            // BUG-21: hanya akun kas → pindah dana antar rekening, bukan arus kas.
+            if ($lawan->isEmpty()) {
                 continue;
             }
 
-            // Lihat lawan akun di entry ini: semua line non-kas
-            $lawanCategories = collect($lawanByEntry->get($row->id, []))->pluck('cash_flow_category');
-
-            // BUG-21: Kalau tidak ada lawan non-kas → jurnal ini transfer
-            // antar akun kas (BCA→Mandiri, dll). Skip supaya tidak dobel-count
-            // di laporan Arus Kas (kedua sisi kas bakal iterated). Mutasinya
-            // tetap terlihat di bagian Posisi Kas per Rekening.
-            //
-            // Cek "ada line non-kas", BUKAN "ada kategori terisi": akun lawan yang
-            // cash_flow_category-nya kosong (mis. hasil import COA Excel) dulu
-            // ikut dianggap transfer → kas masuk/keluarnya hilang dari laporan.
-            if ($lawanCategories->isEmpty()) {
+            // Kas bersih jurnal ini: transfer antar rekening + biaya admin dihitung
+            // sebagai kas keluar sebesar biayanya saja, bukan masuk & keluar bruto.
+            $netKas = round((float) $entryLines->filter(fn ($l) => isset($kas[$l->account_id]))
+                ->sum(fn ($l) => (float) $l->debit - (float) $l->kredit), 2);
+            if ($netKas == 0.0) {
                 continue;
             }
+            $direction = $netKas > 0 ? 'in' : 'out';
+            $amount = abs($netKas);
 
-            // first() setelah filter() — dulu pakai [0], padahal filter() tidak
-            // me-reset key: kategori [null, 'operasi'] → [1 => 'operasi'] → [0] undefined.
-            $category = $lawanCategories->filter()->first() ?? 'operasi';
-
-            if ($category === 'non_kas') {
-                $category = 'operasi';
+            // Kas masuk ↔ lawan di kredit; kas keluar ↔ lawan di debit.
+            $side = $direction === 'in' ? 'kredit' : 'debit';
+            $targets = $lawan->filter(fn ($l) => (float) $l->{$side} > 0);
+            $weight = fn ($l) => (float) $l->{$side};
+            if ($targets->isEmpty()) {
+                $targets = $lawan;
+                $weight = fn ($l) => 1.0;
             }
+            $sumWeight = (float) $targets->sum($weight) ?: 1.0;
 
-            match ($category) {
-                'operasi'   => $kasMasuk > 0 ? $kasMasukOperasi   += $kasMasuk : $kasKeluarOperasi   += $kasKeluar,
-                'investasi' => $kasMasuk > 0 ? $kasMasukInvestasi += $kasMasuk : $kasKeluarInvestasi += $kasKeluar,
-                'pendanaan' => $kasMasuk > 0 ? $kasMasukPendanaan += $kasMasuk : $kasKeluarPendanaan += $kasKeluar,
-                default     => null,
-            };
+            $allocated = 0.0;
+            $list = $targets->values();
+            foreach ($list as $i => $l) {
+                // Sisa pembulatan masuk ke baris terakhir supaya total = kas.
+                $part = $i === $list->count() - 1 ? round($amount - $allocated, 2) : round($amount * $weight($l) / $sumWeight, 2);
+                $allocated += $part;
+                $totals[self::categoryOf($l)][$direction] += $part;
+            }
         }
+
+        $kasMasukOperasi    = $totals['operasi']['in'];
+        $kasKeluarOperasi   = $totals['operasi']['out'];
+        $kasMasukInvestasi  = $totals['investasi']['in'];
+        $kasKeluarInvestasi = $totals['investasi']['out'];
+        $kasMasukPendanaan  = $totals['pendanaan']['in'];
+        $kasKeluarPendanaan = $totals['pendanaan']['out'];
 
         $totalKasMasuk  = $kasMasukOperasi + $kasMasukInvestasi + $kasMasukPendanaan;
         $totalKasKeluar = $kasKeluarOperasi + $kasKeluarInvestasi + $kasKeluarPendanaan;
@@ -166,6 +172,21 @@ class CashFlowService
         return $month !== null
             ? [$year * 100 + $month, $year * 100 + $month]
             : [$year * 100 + 1, $year * 100 + 12];
+    }
+
+    /**
+     * Kategori arus kas akun lawan. Kosong / "non_kas" → ekuitas = pendanaan
+     * (setoran modal, prive, pembagian laba), selain itu operasi. Template COA lama
+     * mengisi Modal & Laba Ditahan "non_kas" sehingga setoran modal tampil di operasi.
+     */
+    private static function categoryOf(object $line): string
+    {
+        $cat = $line->cash_flow_category;
+        if (in_array($cat, ['operasi', 'investasi', 'pendanaan'], true)) {
+            return $cat;
+        }
+
+        return $line->category === 'ekuitas' ? 'pendanaan' : 'operasi';
     }
 
     public function getSaldoAkhir(int $companyId, int $year, ?int $month = null): float

@@ -32,4 +32,6 @@ Tutup buku harus **berurutan**: 2026 dulu, baru 2027.
 
 ### Buka kembali
 
-Bila ada koreksi setelah tutup buku, klik **Buka Kembali** pada tahun terakhir yang ditutup dan isi alasannya. Jurnal penutup di-void dan periode dibuka. Setelah koreksi selesai, tutup buku lagi. Setiap tutup & buka buku tercatat di **Riwayat Aktivitas**.
+Selama buku tertutup, jurnal tahun itu — termasuk invoice, pembayaran, dan transaksi otomatis — **tidak bisa di-void**. Untuk koreksi kecil, catat jurnal *Penyesuaian* di periode berjalan saja.
+
+Bila koreksinya harus masuk tahun yang ditutup, klik **Buka Kembali** pada tahun terakhir yang ditutup dan isi alasannya. Jurnal penutup di-void dan periode dibuka. Setelah koreksi selesai, tutup buku lagi. Setiap tutup & buka buku tercatat di **Riwayat Aktivitas**.

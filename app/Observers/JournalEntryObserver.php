@@ -74,6 +74,14 @@ class JournalEntryObserver
                 ]);
             }
 
+            // Jurnal pembayaran biaya operasional (BOP-): batalkan dari menu Biaya Operasional.
+            if ($entry->sourceIs(\App\Models\OperationalCostRequest::class) && ! \App\Services\Accounting\OperationalCostRequestService::$voiding) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => 'Jurnal ini milik menu Biaya Operasional. Gunakan Batal Bayar di menu tersebut '
+                        . 'supaya biayanya kembali menunggu dibayar.',
+                ]);
+            }
+
             // Jurnal pencairan / pembayaran cicilan hanya dibatalkan dari menu Hutang.
             if (($entry->sourceIs(\App\Models\Debt::class) || $entry->sourceIs(\App\Models\DebtInstallment::class))
                 && ! \App\Services\Accounting\DebtService::$voiding) {

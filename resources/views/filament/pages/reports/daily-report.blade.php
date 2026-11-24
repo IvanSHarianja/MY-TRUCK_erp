@@ -198,6 +198,30 @@
         </div>
     @endif
 
+    {{-- 5. Biaya operasional dari log harian yang belum dibayar keuangan --}}
+    @if ($report['pending_costs']->isNotEmpty())
+        <div class="report-card">
+            <div class="report-header">
+                <div class="report-header-title">Biaya Operasional Menunggu Dibayar</div>
+                <div class="report-header-subtitle">{{ $report['pending_costs']->count() }} pengajuan dari log harian · Rp {{ $money($report['pending_costs']->sum('total')) }}
+                    @if ($costsUrl) · <a href="{{ $costsUrl }}" class="gl-link" wire:navigate>buka menu Biaya Operasional</a> @endif
+                </div>
+            </div>
+            <table class="report-table">
+                <tbody>
+                    @foreach ($report['pending_costs'] as $c)
+                        <tr>
+                            <td class="gl-nowrap">{{ $c->log_date->format('d/m/Y') }}</td>
+                            <td><span class="code">{{ $c->asset?->asset_code }}</span> {{ $c->employee?->name ?? '–' }}</td>
+                            <td class="muted">{{ $c->keterangan }} · {{ $c->rincian() }}</td>
+                            <td class="text-right mono">{{ $money($c->total) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     <p class="muted text-xs">
         Hanya jurnal berstatus Posted; jurnal void dan pembaliknya tidak dihitung. Saldo akhir hari = saldo rekening di Buku Besar per tanggal ini.
         Pindah dana antar rekening tercatat sebagai keluar di rekening asal dan masuk di rekening tujuan (total kas tidak berubah).

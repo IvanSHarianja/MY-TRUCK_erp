@@ -32,6 +32,10 @@ class DebtInstallment extends Model
     public function cashAccount(): BelongsTo { return $this->belongsTo(Account::class, 'cash_account_id'); }
     public function journalEntry(): BelongsTo { return $this->belongsTo(JournalEntry::class); }
 
+    /** Bukti transfer pembayaran cicilan — tersimpan di jurnal pembayarannya. */
+    public function getBuktiTfPathAttribute(): ?string { return $this->journalEntry?->bukti_tf_path; }
+    public function getBuktiTfUrlAttribute(): ?string { return $this->journalEntry?->bukti_tf_url; }
+
     public function isPaid(): bool { return $this->status === 'lunas'; }
 
     public function total(): int { return (int) $this->pokok + (int) $this->bunga; }

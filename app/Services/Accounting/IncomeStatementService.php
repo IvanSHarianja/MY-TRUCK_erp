@@ -50,23 +50,43 @@ class IncomeStatementService
             $row->nilai = $row->category === 'pendapatan' ? -$net : $net;
         });
 
-        // Pakai category + sub_category dari accounts (lebih reliable daripada parse kode)
-        $pendapatan = $balances->filter(fn ($r) => $r->category === 'pendapatan')->values();
+        // Laba Rugi bertingkat (SAK EMKM/ETAP — audit 2026-11-24):
+        //   Pendapatan Usaha − HPP = Laba Kotor − Beban Operasional = Laba Usaha
+        //   + Pendapatan Lain − Beban Lain (bunga dll) = Laba Sebelum Pajak
+        //   − Beban Pajak Penghasilan = Laba Bersih.
+        // Setiap akun pendapatan/beban PASTI masuk satu seksi (sub-kategori tak dikenal
+        // → usaha / operasional), jadi Laba Bersih = semua pendapatan − semua beban.
+        $isLainPend = fn ($r) => $r->sub_category === 'pendapatan_lain';
+        $pendapatan     = $balances->filter(fn ($r) => $r->category === 'pendapatan' && ! $isLainPend($r))->values();
+        $pendapatanLain = $balances->filter(fn ($r) => $r->category === 'pendapatan' && $isLainPend($r))->values();
         $hpp        = $balances->filter(fn ($r) => $r->category === 'beban' && $r->sub_category === 'beban_hpp')->values();
-        $bebanOp    = $balances->filter(fn ($r) => $r->category === 'beban' && $r->sub_category === 'beban_operasional')->values();
+        $bebanLain  = $balances->filter(fn ($r) => $r->category === 'beban' && $r->sub_category === 'beban_lain')->values();
+        $bebanPajak = $balances->filter(fn ($r) => $r->category === 'beban' && $r->sub_category === 'beban_pajak')->values();
+        $bebanOp    = $balances->filter(fn ($r) => $r->category === 'beban'
+            && ! in_array($r->sub_category, ['beban_hpp', 'beban_lain', 'beban_pajak'], true))->values();
 
-        $totalPendapatan = (float) $pendapatan->sum('nilai');
-        $totalHpp        = (float) $hpp->sum('nilai');
-        $labaKotor       = $totalPendapatan - $totalHpp;
-        $totalBebanOp    = (float) $bebanOp->sum('nilai');
-        $labaBersih      = $labaKotor - $totalBebanOp;
-        $marginLaba      = $totalPendapatan > 0 ? round($labaBersih / $totalPendapatan * 100, 2) : 0.0;
+        $totalPendapatan     = (float) $pendapatan->sum('nilai');
+        $totalHpp            = (float) $hpp->sum('nilai');
+        $labaKotor           = $totalPendapatan - $totalHpp;
+        $totalBebanOp        = (float) $bebanOp->sum('nilai');
+        $labaUsaha           = $labaKotor - $totalBebanOp;
+        $totalPendapatanLain = (float) $pendapatanLain->sum('nilai');
+        $totalBebanLain      = (float) $bebanLain->sum('nilai');
+        $labaSebelumPajak    = $labaUsaha + $totalPendapatanLain - $totalBebanLain;
+        $totalBebanPajak     = (float) $bebanPajak->sum('nilai');
+        $labaBersih          = $labaSebelumPajak - $totalBebanPajak;
+        $marginLaba          = $totalPendapatan > 0 ? round($labaBersih / $totalPendapatan * 100, 2) : 0.0;
 
         return compact(
             'pendapatan', 'totalPendapatan',
             'hpp', 'totalHpp',
             'labaKotor',
             'bebanOp', 'totalBebanOp',
+            'labaUsaha',
+            'pendapatanLain', 'totalPendapatanLain',
+            'bebanLain', 'totalBebanLain',
+            'labaSebelumPajak',
+            'bebanPajak', 'totalBebanPajak',
             'labaBersih', 'marginLaba',
         );
     }

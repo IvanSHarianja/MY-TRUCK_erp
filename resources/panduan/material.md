@@ -13,6 +13,12 @@ Ada dua **jenis**:
 
 Sparepart tidak muncul di form Penjualan Material, dan material dagangan tidak muncul di form Pemeliharaan.
 
+### Melihat stok & Kartu Stok
+
+- **Sisa stok semua barang**: menu **Material** → saring **Jenis = Sparepart** bila perlu. Kolom **Stok** berwarna merah bila habis dan kuning bila **menipis** (≤ **Stok Minimum** yang diisi di data material). Filter **Stok habis / menipis** menampilkan yang perlu dibeli; angka di menu Material menghitungnya.
+- **Riwayat per barang**: klik **Buka / Kartu Stok** pada barang → tab **Kartu Stok**. Setiap baris: tanggal, **Masuk** (pembelian dari vendor mana), **Keluar** (dipakai servis unit mana, atau dijual ke klien mana), koreksi (pembelian / servis / penjualan yang dibatalkan), harga per satuan, dan **Sisa** stok setelah transaksi itu. Bagian atas menampilkan stok sekarang, harga pokok rata-rata, dan nilai persediaannya.
+- Stok hanya berubah lewat transaksinya (Pembelian Material, Catat Pemeliharaan, Penjualan Material) — Kartu Stok tidak bisa diedit.
+
 > **MAC (Moving Average Cost)** = harga pokok rata-rata. Setiap pembelian baru menghitung ulang rata-rata dari stok lama + pembelian baru.
 
 ### Pembelian Material
@@ -23,6 +29,8 @@ Menu **Pembelian Material** → **Input Pembelian**.
 - **Kredit** — wajib pilih vendor dan **Jatuh Tempo Pembayaran**; tercatat sebagai utang vendor dan otomatis masuk menu **Hutang & Cicilan** (dibayar dari sana).
 
 Setiap pembelian otomatis: menambah stok, menghitung ulang MAC, dan membuat jurnal (**Persediaan Material** bertambah, Kas berkurang / Utang bertambah). Akun yang dibutuhkan ada di [Paket Akun per Fitur](#coa-paket).
+
+Bukti transfer pembelian tunai yang diunggah di form dibuka lewat tombol **Lihat Bukti** di daftar pembelian. Pembelian kredit tidak perlu bukti di sini — bukti transfernya dilampirkan saat hutangnya dibayar di **Hutang & Cicilan**.
 
 ### Penjualan Material
 

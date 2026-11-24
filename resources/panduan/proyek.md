@@ -6,7 +6,7 @@ Untuk pekerjaan borongan pengurugan dengan nilai kontrak tetap, dibayar lewat **
 
 ### 2. Terima DP (bila ada)
 
-Aksi **Terima DP** → pilih tanggal, rekening penerima (**Diterima ke Akun**), dan nominal. DP dicatat sebagai *uang muka proyek* (kewajiban), belum menjadi pendapatan.
+Aksi **Terima DP** → pilih tanggal, rekening penerima (**Diterima ke Akun**), nominal, dan bukti transfer (opsional). Bukti DP dibuka lewat aksi **Bukti DP** di daftar proyek. DP dicatat sebagai *uang muka proyek* (kewajiban), belum menjadi pendapatan.
 
 ### 3. Update progress
 
@@ -28,7 +28,7 @@ Aksi **Tagih Termin** → isi **Persen Termin (%)** dari nilai kontrak. Invoice 
 
 ### 6. Pemakaian alat berat & truk sendiri
 
-Buka proyek → tab **Pemakaian Unit Harian** → **Catat Pemakaian**, setiap hari unit bekerja di proyek: unit, operator/supir, **jam kerja** (alat berat) atau **jumlah rit** (truk), solar (liter), gaji, uang makan, premi/uang jalan, lain-lain, dan kas pembayar.
+Buka proyek → tab **Pemakaian Unit Harian** → **Catat Pemakaian**, setiap hari unit bekerja di proyek: unit, operator/supir, **jam kerja** (alat berat) atau **jumlah rit** (truk), solar (liter), gaji, uang makan, premi/uang jalan, lain-lain, kas pembayar, dan **Bukti Transfer** / kuitansi (opsional; dibuka lewat **Lihat Bukti** di baris log).
 
 - Biaya langsung dijurnal ke lini **Borongan** dan ditandai unitnya (ikut **Laba Rugi per Unit**).
 - Unit dengan penyusutan **per jam / per rit** ikut disusutkan sesuai pemakaiannya di proyek (masuk Laporan Margin Proyek).

@@ -1,0 +1,202 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\Reports\DailyReport;
+use App\Filament\Resources\ArmadaContracts\Pages\EditArmadaContract;
+use App\Filament\Resources\ArmadaContracts\RelationManagers\RitLogsRelationManager;
+use App\Filament\Resources\OperationalCosts\OperationalCostResource;
+use App\Filament\Resources\OperationalCosts\Pages\ListOperationalCosts;
+use App\Models\Account;
+use App\Models\ArmadaContract;
+use App\Models\Asset;
+use App\Models\Company;
+use App\Models\Debt;
+use App\Models\Employee;
+use App\Models\JournalEntry;
+use App\Models\OperationalCostRequest;
+use App\Models\RitLog;
+use App\Models\User;
+use App\Services\Accounting\IncomeStatementByAssetService;
+use App\Services\Accounting\JournalService;
+use App\Services\Accounting\OperationalCostRequestService;
+use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/** Biaya dari log harian → pengajuan ke keuangan → bayar (masukan 2026-11-23). */
+class OperationalCostRequestTest extends TestCase
+{
+    private Company $company;
+    private User $owner;
+    private Asset $truck;
+    private Employee $budi;
+    private ArmadaContract $contract;
+    private Account $bank;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->company = $this->createTenant();
+        $this->owner = $this->createTenantUser($this->company);
+        $this->actingAsTenant($this->owner, $this->company);
+        Filament::setCurrentPanel('admin');
+        $this->bank = Account::create([
+            'company_id' => $this->company->id, 'code' => '111100-01', 'parent_code' => '111100', 'name' => 'Bank BCA',
+            'category' => 'aset', 'normal_balance' => 'debit', 'role' => 'cash', 'is_active' => true,
+        ]);
+        $this->truck = Asset::create(['company_id' => $this->company->id, 'asset_code' => 'DT-01', 'name' => 'Hino', 'type' => 'dump_truck',
+            'purchase_date' => '2024-01-01', 'purchase_price' => 1, 'salvage_value' => 0, 'useful_life_months' => 12, 'status' => 'aktif']);
+        $this->budi = Employee::create(['company_id' => $this->company->id, 'employee_id' => 'DRV-1', 'name' => 'Budi', 'position' => 'driver', 'is_active' => true]);
+        $this->contract = ArmadaContract::create([
+            'company_id' => $this->company->id, 'contract_number' => 'KA26-0009', 'client_id' => $this->createClient($this->company)->id,
+            'tipe_kontrak' => 'all_in', 'route_description' => 'Kuari → Proyek', 'tarif_per_rit' => 300_000,
+            'gaji_supir_per_hari' => 150_000, 'uang_makan_per_hari' => 50_000, 'uang_jalan_per_rit' => 40_000, 'premi_per_rit' => 10_000,
+            'status' => 'aktif', 'started_at' => '2026-01-01', 'created_by' => $this->owner->id,
+        ]);
+    }
+
+    private function rm()
+    {
+        return Livewire::test(RitLogsRelationManager::class, ['ownerRecord' => $this->contract, 'pageClass' => EditArmadaContract::class]);
+    }
+
+    private function logWithCost(array $amounts = ['gaji' => 150_000, 'makan' => 50_000, 'uang_jalan' => 160_000, 'premi' => 40_000]): RitLog
+    {
+        $log = RitLog::create(['company_id' => $this->company->id, 'armada_contract_id' => $this->contract->id, 'asset_id' => $this->truck->id,
+            'driver_id' => $this->budi->id, 'log_date' => '2026-11-20', 'rit_count' => 4, 'created_by' => $this->owner->id]);
+        app(OperationalCostRequestService::class)->syncFromLog($log, $amounts, $this->owner);
+
+        return $log;
+    }
+
+    public function test_input_ritase_membuat_pengajuan_dengan_default_standar_kontrak(): void
+    {
+        $this->rm()
+            ->mountAction(TestAction::make('create')->table())
+            // Default 1 rit: gaji 150rb, makan 50rb, uang jalan 40rb, premi 10rb.
+            ->assertSchemaStateSet(['biaya_gaji' => '150000', 'biaya_uang_jalan' => '40000', 'biaya_premi' => '10000'], 'mountedActionSchema0')
+            ->setActionData(['log_date' => '2026-11-20', 'asset_id' => $this->truck->id, 'driver_id' => $this->budi->id, 'rit_count' => 4])
+            // rit berubah → uang jalan & premi ikut standar × 4 rit
+            ->assertSchemaStateSet(['biaya_uang_jalan' => '160000', 'biaya_premi' => '40000'], 'mountedActionSchema0')
+            ->setActionData(['biaya_uang_jalan' => '175.000'])   // admin koreksi sesuai uang yang diberikan
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        $req = OperationalCostRequest::sole();
+        $this->assertSame('menunggu', $req->status);
+        $this->assertSame($this->budi->id, $req->employee_id);
+        $this->assertSame($this->truck->id, $req->asset_id);
+        $this->assertEquals(150_000 + 50_000 + 175_000 + 40_000, $req->total);
+        $this->assertSame(0, JournalEntry::where('document_number', 'like', 'BOP-%')->count(), 'belum dijurnal');
+        $this->assertSame('1', OperationalCostResource::getNavigationBadge());
+    }
+
+    public function test_keuangan_bayar_jurnal_beban_per_unit_dan_batal(): void
+    {
+        $log = $this->logWithCost();
+        $req = OperationalCostRequest::sole();
+
+        Livewire::test(ListOperationalCosts::class)
+            ->assertCanSeeTableRecords([$req])
+            ->callAction(TestAction::make('pay')->table($req), ['paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id])
+            ->assertHasNoFormErrors();
+
+        $req->refresh();
+        $this->assertSame('dibayar', $req->status);
+        $journal = $req->journalEntry;
+        $this->assertSame('BOP-' . $req->id, $journal->document_number);
+        $this->assertSame('2026-11-21', $journal->entry_date->toDateString());
+        $this->assertEquals(400_000, (float) $journal->lines->where('account_id', $this->bank->id)->sum('kredit'));
+        $this->assertTrue($journal->lines->where('debit', '>', 0)->every(fn ($l) => $l->asset_id === $this->truck->id));
+
+        $pnl = collect(app(IncomeStatementByAssetService::class)->getReport($this->company->id, 2026, 11)['assets'])->firstWhere('asset_id', $this->truck->id);
+        $this->assertEquals(400_000, $pnl['hpp'] + $pnl['beban_op']);
+
+        // Log yang biayanya sudah dibayar: nominal terkunci, tidak bisa dihapus.
+        try {
+            app(OperationalCostRequestService::class)->syncFromLog($log, ['gaji' => 1]);
+            $this->fail('nominal terkunci');
+        } catch (ValidationException) {
+        }
+        try {
+            $log->delete();
+            $this->fail('log tidak boleh dihapus');
+        } catch (ValidationException) {
+        }
+        // Tidak bisa di-void dari Jurnal Umum.
+        try {
+            app(JournalService::class)->void($journal, 'x');
+            $this->fail('void manual ditolak');
+        } catch (ValidationException) {
+        }
+
+        Livewire::test(ListOperationalCosts::class)->filterTable('status', 'dibayar')
+            ->callAction(TestAction::make('cancel')->table($req));
+        $this->assertSame('menunggu', $req->fresh()->status);
+        $this->assertSame('void', $journal->fresh()->status);
+
+        $log->delete();
+        $this->assertSame(0, OperationalCostRequest::count(), 'pengajuan menunggu ikut terhapus bersama log');
+    }
+
+    public function test_bayar_sekaligus_dan_jadikan_hutang_karyawan(): void
+    {
+        $this->logWithCost();
+        $log2 = RitLog::create(['company_id' => $this->company->id, 'armada_contract_id' => $this->contract->id, 'asset_id' => $this->truck->id,
+            'driver_id' => $this->budi->id, 'log_date' => '2026-11-21', 'rit_count' => 2, 'created_by' => $this->owner->id]);
+        app(OperationalCostRequestService::class)->syncFromLog($log2, ['uang_jalan' => 80_000], $this->owner);
+        [$a, $b] = OperationalCostRequest::orderBy('id')->get()->all();
+
+        // Satu dijadikan hutang ke karyawan (akhir bulan, dibayar bulan depan).
+        app(OperationalCostRequestService::class)->toDebt($b, $this->owner, '2026-12-05');
+        $b->refresh();
+        $this->assertSame('hutang', $b->status);
+        $this->assertSame('2026-11-21', $b->journalEntry->entry_date->toDateString(), 'beban di tanggal kerja');
+        $debt = Debt::sole();
+        $this->assertSame('karyawan', $debt->jenis);
+        $this->assertSame($this->budi->id, $debt->employee_id);
+        $this->assertEquals(80_000, $debt->pokok);
+
+        Livewire::test(ListOperationalCosts::class)
+            ->callTableBulkAction('payBulk', [$a], ['paid_date' => '2026-11-22', 'cash_account_id' => $this->bank->id]);
+        $this->assertSame('dibayar', $a->fresh()->status);
+        $this->assertNull(OperationalCostResource::getNavigationBadge());
+
+        // Batal hutang → hutang karyawan dihapus, kembali menunggu.
+        app(OperationalCostRequestService::class)->cancel($b);
+        $this->assertSame(0, Debt::count());
+        $this->assertSame('menunggu', $b->fresh()->status);
+    }
+
+    public function test_biaya_menunggu_tampil_di_laporan_harian(): void
+    {
+        $this->logWithCost();
+
+        Livewire::test(DailyReport::class)
+            ->set('data.tanggal', '2026-11-22')
+            ->assertSee('Biaya Operasional Menunggu Dibayar')
+            ->assertSee('Budi');
+    }
+
+    public function test_bukti_transfer_diunggah_saat_bayar_bukan_di_log(): void
+    {
+        // Form log tidak lagi punya isian bukti transfer.
+        $this->rm()->mountAction(TestAction::make('create')->table())
+            ->assertFormFieldDoesNotExist('bukti_tf_path', 'mountedActionSchema0');
+
+        $this->logWithCost();
+        $req = OperationalCostRequest::sole();
+        app(OperationalCostRequestService::class)->pay($req, $this->owner, [
+            'paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id, 'bukti_tf_path' => 'bukti-tf/1/2026/11/tf.jpg',
+        ]);
+
+        $req->refresh();
+        $this->assertSame('bukti-tf/1/2026/11/tf.jpg', $req->journalEntry->bukti_tf_path);
+        $this->assertSame('bukti-tf/1/2026/11/tf.jpg', $req->bukti_tf_path, 'tombol Lihat Bukti di Biaya Operasional');
+        Livewire::test(ListOperationalCosts::class)->filterTable('status', 'dibayar')
+            ->assertActionVisible(TestAction::make('lihat_bukti')->table($req));
+    }
+}

@@ -101,9 +101,7 @@ class CashFlow extends Page implements HasForms
         $tenant = Filament::getTenant();
         $report = app(CashFlowService::class)->getReport($tenant->getKey(), $this->year, $this->month);
 
-        $periodLabel = $this->month
-            ? \Carbon\Carbon::create($this->year, $this->month, 1)->translatedFormat('F Y')
-            : "Tahun {$this->year}";
+        $periodLabel = \App\Support\ReportPeriod::month($this->year, $this->month);
 
         return array_merge($report, [
             'periodLabel' => $periodLabel,
