@@ -278,12 +278,38 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                     ->required(),
                             ]),
 
+                        // Beban pemeliharaan → juga tercatat di riwayat pemeliharaan unit.
+                        Select::make('maintenance_type')
+                            ->label('Jenis Pemeliharaan')
+                            ->native(false)
+                            ->options(collect(\App\Enums\MaintenanceType::cases())->mapWithKeys(fn ($c) => [$c->value => $c->label()])->all())
+                            ->default(\App\Enums\MaintenanceType::GantiSparepart->value)
+                            ->visible(fn (callable $get): bool => $get('type') === QuickTransactionType::BebanSparepart->value)
+                            ->helperText('Bila Unit dipilih, transaksi ini otomatis masuk riwayat pemeliharaan unit tersebut.'),
+
+                        Select::make('vendor_id')
+                            ->label('Bengkel / Vendor (opsional)')
+                            ->native(false)
+                            ->searchable()
+                            ->options(fn (): array => \App\Models\Vendor::query()
+                                ->where('company_id', Filament::getTenant()->id)
+                                ->orderBy('name')->pluck('name', 'id')->all())
+                            ->visible(fn (callable $get): bool => $get('type') === QuickTransactionType::BebanSparepart->value),
+
                         TextInput::make('amount')
                             ->label('Nominal (Rp)')
                             ->required()
                             ->rupiah()
                             ->readOnly(fn (callable $get): bool => (bool) $get('split_units'))
                             ->helperText(fn (callable $get): ?string => $get('split_units') ? 'Otomatis = total rincian per unit.' : null),
+
+                        TextInput::make('admin_fee')
+                            ->label('Biaya Admin Transfer (opsional)')
+                            ->rupiah()
+                            ->visible(fn (callable $get): bool => in_array($get('method'), ['kas', 'bank'], true))
+                            ->helperText(fn (callable $get): string => QuickTransactionType::tryFrom((string) $get('type'))?->fixedSide() === 'kredit'
+                                ? 'Potongan bank atas dana masuk. Dicatat sebagai Beban Administrasi; kas yang diterima = Nominal − biaya admin.'
+                                : 'Mis. biaya transfer antar bank Rp 2.500. Dicatat sebagai Beban Administrasi; kas keluar = Nominal + biaya admin.'),
 
                         Textarea::make('description')
                             ->label('Keterangan')
@@ -337,6 +363,9 @@ class QuickTransaction extends Page implements HasForms, HasTable
                 employeeId:     ($state['method'] ?? null) === 'karyawan' && ! empty($state['employee_id']) ? (int) $state['employee_id'] : null,
                 dueDate:        ($state['method'] ?? null) === 'karyawan' && ! empty($state['due_date']) ? Carbon::parse($state['due_date']) : null,
                 allocations:    ! empty($state['split_units']) ? array_values($state['allocations'] ?? []) : null,
+                maintenanceType: $state['maintenance_type'] ?? null,
+                vendorId:       ! empty($state['vendor_id']) ? (int) $state['vendor_id'] : null,
+                adminFee:       in_array($state['method'] ?? null, ['kas', 'bank'], true) ? (float) ($state['admin_fee'] ?? 0) : 0,
             );
 
             Notification::make()

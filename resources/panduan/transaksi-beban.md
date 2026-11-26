@@ -24,6 +24,16 @@ Biaya supir/operator dan BBM **tidak lagi dijurnal dari log ritase / jam kerja**
 - Pakai **tanggal biaya terjadi**. Pekerjaan akhir bulan yang dibayar bulan berikutnya: untuk solar dan uang jalan & premi, catat di bulan pekerjaan dengan metode **Utang (belum dibayar)**, lalu lunasi lewat **Pembayaran Utang Usaha** saat dibayar.
 - Gaji / uang jalan yang baru dibayar bulan berikutnya: catat di bulan pekerjaan dengan metode **Belum dibayar ke karyawan**.
 
+### Pemeliharaan & sparepart → riwayat unit
+
+Jenis **Beban Maintenance & Sparepart** dengan **Unit** (atau *Satu nota untuk beberapa unit*) otomatis tercatat di **riwayat pemeliharaan** unit tersebut (Armada & Alat Berat → tab pemeliharaan): tanggal, **Jenis Pemeliharaan**, **Bengkel / Vendor**, keterangan, dan biaya per unit. Tidak ada jurnal dobel — riwayat menunjuk jurnal transaksi ini.
+
+Riwayat seperti ini tidak bisa diedit / dihapus dari tab pemeliharaan; **Void** transaksinya di sini (riwayatnya ikut terhapus) lalu catat ulang.
+
+### Biaya admin transfer
+
+Isi **Biaya Admin Transfer** (muncul untuk metode Tunai / Transfer Bank), mis. Rp 2.500 biaya transfer antar bank. Biaya itu dijurnal ke **Beban Administrasi (552500)** dalam transaksi yang sama: kas keluar = Nominal + biaya admin. Untuk dana masuk (Pendapatan Lain, Setoran Modal), biaya admin mengurangi kas yang diterima.
+
 ### Satu nota untuk beberapa unit
 
 Mis. satu invoice sparepart untuk beberapa armada dan alat berat: aktifkan **Satu nota untuk beberapa unit**, lalu isi **Unit**, rincian (opsional), dan **Nominal** per unit. **Nominal** transaksi otomatis = total rinciannya. Satu jurnal terbentuk: beban per unit (masing-masing masuk Laba Rugi per Unit) dan satu baris kas/bank/utang sebesar total nota.

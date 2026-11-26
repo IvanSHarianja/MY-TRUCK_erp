@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CoaExportController;
 use App\Http\Controllers\CoaTemplateController;
 use App\Http\Controllers\GeneralLedgerExportController;
 use App\Http\Controllers\MaterialMarginExportController;
@@ -91,3 +92,8 @@ Route::middleware(['web', 'auth', 'throttle:20,1'])
 Route::middleware(['web', 'auth', 'throttle:20,1'])
     ->get('/export/{tenant:slug}/piutang.xlsx', ReceivableExportController::class)
     ->name('export.piutang');
+
+/** Excel Daftar Akun (COA) — format sama dengan Import Update COA. Akses tenant dicek di controller. */
+Route::middleware(['web', 'auth', 'throttle:20,1'])
+    ->get('/export/{tenant:slug}/coa.xlsx', CoaExportController::class)
+    ->name('export.coa');

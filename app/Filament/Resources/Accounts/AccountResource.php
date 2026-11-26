@@ -43,6 +43,7 @@ class AccountResource extends Resource
         return [
             'index' => ListAccounts::route('/'),
             'create' => CreateAccount::route('/create'),
+            'import-update' => Pages\ImportUpdateAccounts::route('/import-update'),
             'edit' => EditAccount::route('/{record}/edit'),
         ];
     }

@@ -29,6 +29,9 @@ class AssetMaintenanceLogObserver
 
     public function updated(AssetMaintenanceLog $log): void
     {
+        if ($log->isFromTransaction()) {
+            return;   // jurnal milik transaksi; perubahan biaya ditolak di MaintenanceService::updateLog
+        }
         // Field yang mempengaruhi jurnal — kalau tidak berubah, skip.
         $costFields = ['cost', 'description', 'maintenance_date', 'vendor_id'];
         $changed = collect($costFields)->contains(fn ($f) => $log->wasChanged($f));
@@ -54,6 +57,13 @@ class AssetMaintenanceLogObserver
 
     public function deleting(AssetMaintenanceLog $log): void
     {
+        // Riwayat dari Transaksi & Beban: jurnalnya bisa untuk beberapa unit — hapus
+        // lewat Void di Transaksi & Beban (riwayatnya ikut terhapus).
+        if ($log->isFromTransaction()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['log' =>
+                'Pemeliharaan ini dicatat dari Transaksi & Beban (' . $log->journalEntry->document_number . '). Void transaksinya di menu Transaksi & Beban.']);
+        }
+
         DB::transaction(function () use ($log) {
             $this->maintenanceService->voidExistingJournal($log);
             $this->maintenanceService->restoreSpareparts($log);

@@ -124,6 +124,10 @@ class MaintenanceService
      */
     public function updateLog(AssetMaintenanceLog $log, array $data): AssetMaintenanceLog
     {
+        if ($log->isFromTransaction()) {
+            throw ValidationException::withMessages(['cost' =>
+                'Pemeliharaan ini dicatat dari Transaksi & Beban (' . $log->journalEntry->document_number . '). Ubah dengan Void transaksinya lalu catat ulang.']);
+        }
         $asset = Asset::withoutGlobalScopes()->findOrFail($log->asset_id);
         $company = Company::withoutGlobalScopes()->findOrFail($log->company_id);
         $maintenanceDate = Carbon::parse($data['maintenance_date'] ?? $log->maintenance_date);

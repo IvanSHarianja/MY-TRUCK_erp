@@ -26,6 +26,7 @@ class Debt extends Model
 
     public const BUNGA_MODE = [
         'persen'  => 'Persen flat / tahun',
+        'anuitas' => 'Anuitas (angsuran tetap, bunga menurun)',
         'nominal' => 'Nominal Rp / bulan',
         'manual'  => 'Diisi per cicilan',
     ];

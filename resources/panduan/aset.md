@@ -60,4 +60,6 @@ berkurang dan nilainya dihitung dari harga pokok rata-rata (MAC). Lihat
 
 Seluruh biaya (jasa + sparepart) otomatis dijurnal sebagai beban dan tercatat di laporan **Biaya per Unit**.
 
+Pemeliharaan yang dicatat lewat **Transaksi & Beban** (jenis Beban Maintenance & Sparepart, dengan Unit) juga muncul di riwayat ini, dengan catatan *Dari Transaksi & Beban*. Ubah atau hapus lewat Void di menu Transaksi & Beban.
+
 Kolom **Bengkel / Vendor** di tabel riwayat menampilkan nama vendor yang dipilih (beserta teleponnya); servis tanpa vendor ditulis *Tanpa vendor*. Gunakan filter **Bengkel / Vendor** untuk melihat semua servis di satu bengkel. Nama vendor juga ikut di keterangan jurnal pembayaran, sehingga terbaca di **Buku Besar** akun kas.

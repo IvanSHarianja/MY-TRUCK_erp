@@ -127,13 +127,29 @@ class DebtResource extends Resource
                         TextInput::make('pokok')->label('Pokok Hutang')->required()->rupiah()->live(onBlur: true)
                             ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => $operation === 'create' ? self::fillJadwal($get, $set) : null),
                         Select::make('bunga_mode')->label('Cara Hitung Bunga')->native(false)->default('persen')->live()
-                            ->options(['persen' => Debt::BUNGA_MODE['persen'], 'nominal' => Debt::BUNGA_MODE['nominal']])
+                            ->options(['persen' => Debt::BUNGA_MODE['persen'], 'anuitas' => Debt::BUNGA_MODE['anuitas'], 'nominal' => Debt::BUNGA_MODE['nominal']])
+                            ->helperText(fn (Get $get) => match ($get('bunga_mode')) {
+                                'anuitas' => 'Kredit bank umumnya (mis. "Kredit Anuitas"): angsuran sama tiap bulan, bunga dari sisa pokok sehingga makin kecil.',
+                                'nominal' => 'Bunga Rp sama tiap bulan sesuai surat bank / leasing.',
+                                default   => 'Bunga flat: % per tahun × pokok awal, sama tiap bulan.',
+                            })
                             ->visible(fn (string $operation) => $operation === 'create')
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::fillJadwal($get, $set)),
-                        TextInput::make('bunga_pct')->label('Bunga Flat')->numeric()->minValue(0)->maxValue(100)->step(0.01)
+                        TextInput::make('bunga_pct')->label(fn (Get $get) => $get('bunga_mode') === 'anuitas' ? 'Bunga Efektif' : 'Bunga Flat')->numeric()->minValue(0)->maxValue(100)->step(0.01)
                             ->default(0)->suffix('% / tahun')->live(onBlur: true)
                             ->visible(fn (Get $get) => $get('bunga_mode') !== 'nominal')
                             ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => $operation === 'create' ? self::fillJadwal($get, $set) : null),
+                        Select::make('pembulatan_angsuran')->label('Pembulatan Angsuran')->native(false)
+                            ->options([1 => 'Tanpa pembulatan', 100 => 'Ke atas Rp 100', 1000 => 'Ke atas Rp 1.000'])
+                            ->default(\App\Services\Accounting\DebtService::ANUITAS_BULAT_ANGSURAN)->live()
+                            ->helperText('Samakan dengan jadwal angsuran dari bank.')
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && $get('bunga_mode') === 'anuitas')
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::fillJadwal($get, $set)),
+                        Select::make('pembulatan_bunga')->label('Pembulatan Bunga')->native(false)
+                            ->options([1 => 'Tanpa pembulatan', 100 => 'Ke atas Rp 100', 1000 => 'Ke atas Rp 1.000'])
+                            ->default(\App\Services\Accounting\DebtService::ANUITAS_BULAT_BUNGA)->live()
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && $get('bunga_mode') === 'anuitas')
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::fillJadwal($get, $set)),
                         TextInput::make('bunga_nominal')->label('Bunga per Bulan')->rupiah()->live(onBlur: true)
                             ->helperText('Nominal bunga yang ditagih tiap bulan (sesuai surat bank / leasing).')
                             ->visible(fn (Get $get, string $operation) => $operation === 'create' && $get('bunga_mode') === 'nominal')
@@ -224,9 +240,11 @@ class DebtResource extends Resource
 
             return;
         }
-        $nominal = $get('bunga_mode') === 'nominal' ? self::money($get('bunga_nominal')) : null;
-        $rows = app(\App\Services\Accounting\DebtService::class)->schedule(
-            $pokok, (float) $get('bunga_pct'), $tenor, Carbon::parse($get('jatuh_tempo_pertama') ?: now()->addMonthNoOverflow()), $nominal,
+        $rows = app(\App\Services\Accounting\DebtService::class)->scheduleFromInput(
+            $pokok, (string) ($get('bunga_mode') ?: 'persen'), (float) $get('bunga_pct'), self::money($get('bunga_nominal')), $tenor,
+            Carbon::parse($get('jatuh_tempo_pertama') ?: now()->addMonthNoOverflow()),
+            $get('pembulatan_angsuran') ? (int) $get('pembulatan_angsuran') : null,
+            $get('pembulatan_bunga') ? (int) $get('pembulatan_bunga') : null,
         );
         $set('jadwal', collect($rows)->mapWithKeys(fn ($r) => [(string) \Illuminate\Support\Str::uuid() => [
             'ke'       => $r['ke'],

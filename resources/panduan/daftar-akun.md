@@ -65,6 +65,12 @@ Selain itu, **wajib cek**:
 - Tanpa Peran, sub-kategori ditebak dari kategori: semua aset dianggap **Aset Lancar**, semua beban dianggap **Beban Operasional**. Perbaiki aset tetap, akumulasi penyusutan, dan beban HPP.
 - Saldo normal ditentukan dari kategori. Periksa akun akumulasi penyusutan (harus Kredit) dan prive (harus Debit).
 
+### Export & Update COA lewat Excel
+
+- **Export COA** (kanan atas Daftar Akun) mengunduh semua akun: Kode, Nama, Kategori, Sub-Kategori, Saldo Normal, Kategori Arus Kas, Peran, Kode Parent, Aktif, Catatan. Sheet *Daftar Peran* berisi pilihan Peran yang valid.
+- **Import Update COA** mengunggah file itu kembali — ke PT ini, atau ke **PT lain** untuk menyamakan COA. Pratinjau menunjukkan akun **baru**, **diubah** (beserta nilai lama → baru), **sama**, dan **bermasalah** sebelum disimpan.
+- Aturan: akun dicocokkan per **Kode**; sel kosong = tidak diubah; akun yang tidak ada di file **tidak dihapus**; nonaktifkan dengan kolom Aktif = *Tidak*; kategori akun yang sudah punya jurnal tidak bisa diubah. Selama masih ada baris bermasalah, tidak ada yang disimpan.
+
 ### Kesalahan umum
 
 | Kesalahan | Akibat |

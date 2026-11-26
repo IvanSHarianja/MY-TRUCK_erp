@@ -310,9 +310,12 @@ class MaintenanceLogsRelationManager extends RelationManager
                     // Lewat service: stok dikembalikan dulu, lalu dipakai ulang
                     // sesuai isian baru. EditAction biasa hanya menyimpan kolom log.
                     ->using(fn (AssetMaintenanceLog $record, array $data): AssetMaintenanceLog => app(MaintenanceService::class)
-                        ->updateLog($record, $data)),
+                        ->updateLog($record, $data))
+                    // Dicatat dari Transaksi & Beban → ubah / void di sana.
+                    ->visible(fn (AssetMaintenanceLog $record): bool => ! $record->isFromTransaction()),
 
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->visible(fn (AssetMaintenanceLog $record): bool => ! $record->isFromTransaction()),
             ]);
     }
 }

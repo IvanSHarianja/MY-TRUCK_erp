@@ -42,9 +42,11 @@ class CreateDebt extends CreateRecord
         if ($tenor < 1 || $tenor > 360 || empty($data['jatuh_tempo_pertama'])) {
             return false;
         }
-        $nominal = ($data['bunga_mode'] ?? 'persen') === 'nominal' ? $num($data['bunga_nominal'] ?? 0) : null;
-        $auto = app(DebtService::class)->schedule($num($data['pokok'] ?? 0), (float) ($data['bunga_pct'] ?? 0), $tenor,
-            \Illuminate\Support\Carbon::parse($data['jatuh_tempo_pertama']), $nominal);
+        $auto = app(DebtService::class)->scheduleFromInput($num($data['pokok'] ?? 0), (string) ($data['bunga_mode'] ?? 'persen'),
+            (float) ($data['bunga_pct'] ?? 0), $num($data['bunga_nominal'] ?? 0), $tenor,
+            \Illuminate\Support\Carbon::parse($data['jatuh_tempo_pertama']),
+            ! empty($data['pembulatan_angsuran']) ? (int) $data['pembulatan_angsuran'] : null,
+            ! empty($data['pembulatan_bunga']) ? (int) $data['pembulatan_bunga'] : null);
         $rows = array_values($data['jadwal']);
         if (count($rows) !== count($auto)) {
             return false;

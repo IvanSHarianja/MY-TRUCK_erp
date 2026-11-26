@@ -8,11 +8,19 @@ Menu **Hutang & Cicilan** mencatat pinjaman bank, leasing unit, hutang vendor, d
 |---|---|
 | Jenis & Kreditur | Pinjaman Bank / Leasing / Hutang Vendor / Hutang ke Karyawan / Lainnya, dan nama kreditur |
 | Akun Hutang | Akun kewajiban, mis. Utang Bank, Utang Leasing |
-| Pokok, Bunga, Tenor | **Cara Hitung Bunga**: *Persen flat / tahun*, atau *Nominal Rp / bulan* sesuai surat bank/leasing. Tenor dalam bulan (hutang sekali bayar: 1) |
+| Pokok, Bunga, Tenor | **Cara Hitung Bunga** — pilih sesuai surat bank/leasing: *Persen flat / tahun*, *Anuitas* (bunga efektif), atau *Nominal Rp / bulan*. Tenor dalam bulan (hutang sekali bayar: 1) |
 | Tanggal Mulai & Jatuh Tempo Pertama | Cicilan berikutnya jatuh tempo di tanggal yang sama tiap bulan |
 | Dana Diterima di | **Isi** bila dana pinjaman baru masuk rekening → jurnal Kas / Hutang, lalu lampirkan **Bukti Dana Masuk** (opsional; dibuka lewat tombol **Bukti Pencairan** di daftar hutang). **Kosongkan** untuk hutang lama yang sudah tercatat di saldo awal |
 
-Begitu **Pokok Hutang** dan **Tenor** diisi, daftar **Jadwal Cicilan** langsung muncul di form — sebelum disimpan. Awalnya pokok dibagi rata (sisa pembulatan di cicilan terakhir) dan bunga sama tiap bulan. Mengubah pokok, bunga, tenor, atau jatuh tempo pertama menyusun ulang daftarnya.
+Begitu **Pokok Hutang** dan **Tenor** diisi, daftar **Jadwal Cicilan** langsung muncul di form — sebelum disimpan. Mengubah pokok, bunga, tenor, atau jatuh tempo pertama menyusun ulang daftarnya.
+
+| Cara hitung | Jadwal yang terbentuk | Biasanya dipakai |
+|---|---|---|
+| **Persen flat / tahun** | Pokok dibagi rata, bunga = % × pokok awal ÷ 12, sama tiap bulan | Leasing kendaraan / alat berat |
+| **Anuitas** | **Angsuran sama tiap bulan**; bunga = sisa pokok × %/12 (makin kecil), pokok = angsuran − bunga (makin besar); cicilan terakhir melunasi sisa | Kredit bank (jadwal bertuliskan *Kredit Anuitas*) |
+| **Nominal Rp / bulan** | Pokok dibagi rata, bunga Rp sama tiap bulan | Bila bank menyebut bunga dalam Rupiah |
+
+Untuk **Anuitas**, isi **Bunga Efektif** (% per tahun dari surat bank) dan samakan **Pembulatan Angsuran** / **Pembulatan Bunga** dengan jadwal bank — bawaan: angsuran ke atas Rp 1.000, bunga ke atas Rp 100. Contoh: pinjaman BPR Rp 1 M, 10%/tahun, 48 bulan → angsuran Rp 25.363.000; cicilan ke-1 pokok Rp 17.029.600 + bunga Rp 8.333.400, persis seperti lembar jadwal bank. Cocokkan beberapa baris pertama dengan lembar bank sebelum menyimpan.
 
 ### Cicilan yang tidak sama tiap bulan
 

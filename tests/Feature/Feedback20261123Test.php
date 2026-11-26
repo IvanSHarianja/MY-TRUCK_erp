@@ -309,4 +309,37 @@ class Feedback20261123Test extends TestCase
         $this->assertEquals(0, $this->revenueBy('RENT', '441100'));
         $this->assertSame(Invoice::find($invoice->id)->journal_entry_id, JournalEntry::where('document_number', $invoice->invoice_number)->value('id'));
     }
+
+    // ── Kredit anuitas (jadwal angsuran BPR, masukan 2026-11-26) ────────
+
+    public function test_kredit_anuitas_sama_dengan_jadwal_bank(): void
+    {
+        // Jadwal BPR: pinjaman 1 M, 10%/th, 48 bln, realisasi 24/09/2026.
+        $lw = \Livewire\Livewire::test(\App\Filament\Resources\Debts\Pages\CreateDebt::class)
+            ->fillForm([
+                'jenis' => 'bank', 'kreditur' => 'BPR Bank Gunung Slamet',
+                'payable_account_id' => $this->postableAccount($this->company, '222110')->id,
+                'tanggal_mulai' => '2026-09-24', 'jatuh_tempo_pertama' => '2026-10-24',
+                'bunga_mode' => 'anuitas', 'bunga_pct' => 10,
+            ])
+            ->set('data.tenor_bulan', 48)
+            ->set('data.pokok', '1.000.000.000');
+
+        $rows = array_values($lw->get('data.jadwal'));
+        $this->assertCount(48, $rows);
+        $this->assertSame(['17.029.600', '8.333.400'], [$rows[0]['pokok'], $rows[0]['bunga']]);
+        $this->assertSame(['17.171.500', '8.191.500'], [$rows[1]['pokok'], $rows[1]['bunga']]);
+        $this->assertSame(['21.306.700', '4.056.300'], [$rows[27]['pokok'], $rows[27]['bunga']], 'angsuran ke-28 sesuai halaman 1 jadwal bank');
+        $this->assertSame('2029-01-24', $rows[27]['due_date']);
+
+        $lw->call('create')->assertHasNoFormErrors();
+
+        $debt = Debt::sole();
+        $this->assertSame('anuitas', $debt->bunga_mode, 'jadwal tidak diubah → tetap tercatat anuitas');
+        $this->assertEquals(10, $debt->bunga_pct);
+        $this->assertEquals(1_000_000_000, $debt->installments->sum('pokok'));
+        $first = $debt->installments->first();
+        $this->assertSame(25_363_000, $first->total(), 'angsuran tetap Rp 25.363.000');
+        $this->assertSame(25_363_000, $debt->installments[26]->total());
+    }
 }

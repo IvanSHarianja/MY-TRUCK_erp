@@ -95,6 +95,9 @@ class JournalEntryObserver
             // menghapus hutang karyawannya (ditolak bila sudah ada pembayaran).
             if ($entry->document_type === 'quick_tx') {
                 $this->closeSourceDebt($entry, "transaksi {$entry->document_number}");
+                // Riwayat pemeliharaan unit dari transaksi ini ikut dihapus (tanpa event:
+                // tidak ada jurnal / sparepart sendiri yang perlu dibalik).
+                DB::table('asset_maintenance_logs')->where('journal_entry_id', $entry->id)->delete();
             }
 
             if (str_starts_with($docNum, 'DPPOT-')) {

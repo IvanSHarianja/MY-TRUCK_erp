@@ -51,6 +51,9 @@ class QuickTransactionService
         ?int $employeeId = null,
         ?CarbonInterface $dueDate = null,
         ?array $allocations = null,
+        ?string $maintenanceType = null,
+        ?int $vendorId = null,
+        float $adminFee = 0,
     ): JournalEntry {
         if ($amount <= 0) {
             throw ValidationException::withMessages([
@@ -233,11 +236,28 @@ class QuickTransactionService
         // Satu nota untuk beberapa unit: baris beban per unit, total = nominal.
         $allocLines = $this->allocationLines($company, $type, $allocations, $amount, $desc);
 
+        // Biaya admin transfer bank (masukan 2026-11-26): dijurnal ke Beban Administrasi,
+        // kas yang keluar = nominal + biaya admin (kas masuk = nominal − biaya admin).
+        $fee = round(max(0, $adminFee), 2);
+        $feeAccount = null;
+        $kasDiKredit = $type->fixedSide() === 'debit';
+        if ($fee > 0) {
+            if (! in_array($resolvedMethod, ['kas', 'bank'], true)) {
+                throw ValidationException::withMessages(['admin_fee' => 'Biaya admin transfer hanya untuk pembayaran tunai / transfer bank.']);
+            }
+            if (! $kasDiKredit && $fee >= $amount) {
+                throw ValidationException::withMessages(['admin_fee' => 'Biaya admin harus lebih kecil dari nominal yang diterima.']);
+            }
+            $feeAccount = Account::findByRoleOrCode(\App\Enums\AccountRole::OpexAdmin, '552500', $company->id)
+                ?? throw ValidationException::withMessages(['admin_fee' => 'Akun Beban Administrasi (552500) belum ada di Daftar Akun.']);
+        }
+
         // Race-safe: createEntryWithLines retry pada unique constraint violation
         // bila entry_number bentrok dengan request concurrent.
         return \Illuminate\Support\Facades\DB::transaction(function () use (
             $company, $type, $txDate, $businessUnit, $desc, $amount, $buktiTfPath, $drAccountId, $crAccountId,
             $asset, $lineDesc, $allocLines, $employee, $counterAccount, $dueDate,
+            $maintenanceType, $vendorId, $fee, $feeAccount, $kasDiKredit,
         ) {
         $journal = $this->journalService->createEntryWithLines(
             company: $company,
@@ -256,10 +276,10 @@ class QuickTransactionService
                 'created_by' => Auth::id(),
                 'posted_by' => Auth::id(),
                 'posted_at' => now(),
-                'total_amount' => $amount,
+                'total_amount' => $amount + ($kasDiKredit ? $fee : 0),
                 'bukti_tf_path' => $buktiTfPath,
             ],
-            linesFactory: fn(JournalEntry $entry): array => [
+            linesFactory: fn(JournalEntry $entry): array => array_values(array_filter([
                 ...($allocLines !== null
                     ? array_map(fn ($l) => $l + ['account_id' => $drAccountId, 'kredit' => 0], $allocLines)
                     : [[
@@ -267,17 +287,30 @@ class QuickTransactionService
                         // Hanya sisi beban yang ditandai unit (kas bukan biaya unit).
                         'asset_id' => $asset?->id,
                         'description' => $lineDesc,
-                        'debit' => $amount,
+                        // Kas masuk (pendapatan / setoran): kas yang diterima = nominal − biaya admin.
+                        'debit' => $kasDiKredit ? $amount : $amount - $fee,
                         'kredit' => 0,
                     ]]),
+                $fee > 0 ? [
+                    'account_id' => $feeAccount->id,
+                    'description' => 'Biaya admin transfer bank',
+                    'debit' => $fee,
+                    'kredit' => 0,
+                ] : null,
                 [
                     'account_id' => $crAccountId,
                     'description' => $employee ? "{$desc} — belum dibayar ke {$employee->name}" : $desc,
                     'debit' => 0,
-                    'kredit' => $amount,
+                    'kredit' => $kasDiKredit ? $amount + $fee : $amount,
                 ],
-            ],
+            ])),
         );
+
+        // Beban pemeliharaan per unit → tercatat juga di riwayat pemeliharaan unit
+        // (masukan 2026-11-26). Tanpa jurnal kedua: log menunjuk jurnal transaksi ini.
+        if ($type === QuickTransactionType::BebanSparepart) {
+            $this->recordMaintenanceHistory($company, $journal, $txDate, $desc, $asset, $allocLines, $maintenanceType, $vendorId, $buktiTfPath);
+        }
 
         if ($employee) {
             // Muncul di Hutang & Cicilan (jenis Karyawan) dan dibayar dari sana.
@@ -298,6 +331,41 @@ class QuickTransactionService
 
         return $journal;
         });
+    }
+
+    /**
+     * Satu baris riwayat pemeliharaan per unit yang ditandai di transaksi.
+     *
+     * @param list<array{asset_id:int, description:string, debit:float}>|null $allocLines
+     */
+    private function recordMaintenanceHistory(Company $company, JournalEntry $journal, CarbonInterface $date, string $desc,
+        ?\App\Models\Asset $asset, ?array $allocLines, ?string $maintenanceType, ?int $vendorId, ?string $buktiTfPath): void
+    {
+        $units = $allocLines !== null
+            ? array_map(fn ($l) => ['asset_id' => $l['asset_id'], 'cost' => $l['debit'], 'desc' => preg_replace('/^\[[^\]]+\]\s*/', '', $l['description'])], $allocLines)
+            : ($asset ? [['asset_id' => $asset->id, 'cost' => (float) $journal->lines->firstWhere('asset_id', $asset->id)?->debit, 'desc' => $desc]] : []);
+        if ($units === []) {
+            return;
+        }
+
+        $type = \App\Enums\MaintenanceType::tryFrom((string) $maintenanceType) ?? \App\Enums\MaintenanceType::GantiSparepart;
+        $vendor = $vendorId ? \App\Models\Vendor::withoutGlobalScopes()->where('company_id', $company->id)->find($vendorId) : null;
+
+        foreach ($units as $u) {
+            \App\Models\AssetMaintenanceLog::create([
+                'company_id'       => $company->id,
+                'asset_id'         => $u['asset_id'],
+                'maintenance_date' => Carbon::parse($date)->toDateString(),
+                'type'             => $type->value,
+                'description'      => mb_substr($u['desc'], 0, 500),
+                'vendor_id'        => $vendor?->id,
+                'cost'             => round((float) $u['cost']),
+                'journal_entry_id' => $journal->id,
+                'bukti_tf_path'    => $buktiTfPath,
+                'notes'            => "Dari Transaksi & Beban {$journal->document_number} — ubah / void lewat menu Transaksi & Beban.",
+                'created_by'       => Auth::id() ?? $journal->created_by,
+            ]);
+        }
     }
 
     /**

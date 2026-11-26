@@ -92,7 +92,12 @@ class DebtService
             if ($tenor < 1 || $tenor > 360) {
                 throw ValidationException::withMessages(['tenor_bulan' => 'Tenor 1 – 360 bulan.']);
             }
-            if ($mode === 'nominal') {
+            if ($mode === 'anuitas') {
+                $bunga = (float) ($data['bunga_pct'] ?? 0);
+                if ($bunga <= 0 || $bunga > 100) {
+                    throw ValidationException::withMessages(['bunga_pct' => 'Kredit anuitas: isi bunga efektif 0 – 100% per tahun.']);
+                }
+            } elseif ($mode === 'nominal') {
                 $bungaNominal = round((float) ($data['bunga_nominal'] ?? 0));
                 if ($bungaNominal < 0) {
                     throw ValidationException::withMessages(['bunga_nominal' => 'Bunga per bulan tidak boleh negatif.']);
@@ -108,7 +113,11 @@ class DebtService
             if ($tempo->lt($mulai)) {
                 throw ValidationException::withMessages(['jatuh_tempo_pertama' => 'Jatuh tempo pertama tidak boleh sebelum tanggal mulai.']);
             }
-            $rows = $this->schedule($pokok, $bunga, $tenor, $tempo, $bungaNominal);
+            $rows = $mode === 'anuitas'
+                ? $this->annuitySchedule($pokok, $bunga, $tenor, $tempo,
+                    (int) ($data['pembulatan_angsuran'] ?? self::ANUITAS_BULAT_ANGSURAN),
+                    (int) ($data['pembulatan_bunga'] ?? self::ANUITAS_BULAT_BUNGA))
+                : $this->schedule($pokok, $bunga, $tenor, $tempo, $bungaNominal);
         }
 
         $cash = null;
@@ -155,6 +164,61 @@ class DebtService
 
             return $debt->refresh();
         });
+    }
+
+    /** Jadwal otomatis dari isian form (dipakai form Catat Hutang & pembanding "jadwal tidak diubah"). */
+    public function scheduleFromInput(float $pokok, string $mode, float $bungaPct, ?float $bungaNominal, int $tenor,
+        CarbonInterface $firstDue, ?int $bulatAngsuran = null, ?int $bulatBunga = null): array
+    {
+        return match ($mode) {
+            'anuitas' => $this->annuitySchedule($pokok, $bungaPct, $tenor, $firstDue,
+                $bulatAngsuran ?? self::ANUITAS_BULAT_ANGSURAN, $bulatBunga ?? self::ANUITAS_BULAT_BUNGA),
+            'nominal' => $this->schedule($pokok, 0, $tenor, $firstDue, $bungaNominal ?? 0),
+            default   => $this->schedule($pokok, $bungaPct, $tenor, $firstDue),
+        };
+    }
+
+    /** Pembulatan default — sama dengan jadwal angsuran BPR (Kredit Anuitas). */
+    public const ANUITAS_BULAT_ANGSURAN = 1000;
+    public const ANUITAS_BULAT_BUNGA = 100;
+
+    /**
+     * Kredit ANUITAS (bunga efektif menurun, angsuran tetap) — masukan 2026-11-26,
+     * dicocokkan dengan jadwal BPR: pinjaman 1 M, 10%/th, 48 bln → angsuran 25.363.000,
+     * cicilan 1 pokok 17.029.600 + bunga 8.333.400.
+     *
+     *   angsuran = PMT(r = %/12, n) dibulatkan KE ATAS ke $bulatAngsuran
+     *   bunga ke-i = sisa pokok × r dibulatkan KE ATAS ke $bulatBunga
+     *   pokok ke-i = angsuran − bunga; cicilan terakhir melunasi sisa pokok.
+     *
+     * @return list<array{ke:int, due_date:string, pokok:float, bunga:float}>
+     */
+    public function annuitySchedule(float $pokok, float $bungaPctYear, int $tenor, CarbonInterface $firstDue,
+        int $bulatAngsuran = self::ANUITAS_BULAT_ANGSURAN, int $bulatBunga = self::ANUITAS_BULAT_BUNGA): array
+    {
+        $r = $bungaPctYear / 100 / 12;
+        $up = fn (float $v, int $step) => $step > 1 ? ceil(round($v, 6) / $step) * $step : round($v);
+        $angsuran = $r > 0 ? $pokok * $r / (1 - (1 + $r) ** (-$tenor)) : $pokok / $tenor;
+        $angsuran = $up($angsuran, max(1, $bulatAngsuran));
+
+        $rows = [];
+        $saldo = $pokok;
+        for ($i = 0; $i < $tenor; $i++) {
+            $b = $up($saldo * $r, max(1, $bulatBunga));
+            $p = $i === $tenor - 1 ? $saldo : min($saldo, $angsuran - $b);
+            $saldo = round($saldo - $p, 2);
+            $rows[] = [
+                'ke'       => $i + 1,
+                'due_date' => Carbon::parse($firstDue)->addMonthsNoOverflow($i)->toDateString(),
+                'pokok'    => $p,
+                'bunga'    => $b,
+            ];
+            if ($saldo <= 0 && $i < $tenor - 1) {
+                break;   // angsuran terlalu besar dibanding pokok (tenor pendek) — sudah lunas
+            }
+        }
+
+        return $rows;
     }
 
     /**

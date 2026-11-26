@@ -77,6 +77,12 @@ class AssetMaintenanceLog extends Model
         return $this->belongsTo(Vendor::class);
     }
 
+    /** Dicatat dari Transaksi & Beban — jurnalnya milik transaksi itu (bisa untuk beberapa unit). */
+    public function isFromTransaction(): bool
+    {
+        return $this->journal_entry_id !== null && $this->journalEntry?->document_type === 'quick_tx';
+    }
+
     public function journalEntry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class);
