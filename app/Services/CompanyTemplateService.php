@@ -106,6 +106,7 @@ class CompanyTemplateService
             ['code' => '111250', 'name' => 'Uang Muka Operasional',            'category' => 'aset', 'sub_category' => 'aset_lancar', 'normal_balance' => 'debit',  'cash_flow_category' => 'operasi',    'tax_type' => 'non_pajak'],
             ['code' => '111260', 'name' => 'Persediaan Material',              'category' => 'aset', 'sub_category' => 'aset_lancar', 'normal_balance' => 'debit',  'cash_flow_category' => 'operasi',    'tax_type' => 'non_pajak'],
             ['code' => '111270', 'name' => 'Persediaan Sparepart',             'category' => 'aset', 'sub_category' => 'aset_lancar', 'normal_balance' => 'debit',  'cash_flow_category' => 'operasi',    'tax_type' => 'non_pajak'],
+            ['code' => '111280', 'name' => 'Piutang Karyawan (Kasbon)',        'category' => 'aset', 'sub_category' => 'aset_lancar', 'normal_balance' => 'debit',  'cash_flow_category' => 'operasi',    'tax_type' => 'non_pajak'],
 
             ['code' => '112100', 'name' => 'Aset Tetap — Armada & Alat Berat',  'category' => 'aset', 'sub_category' => 'aset_tetap', 'normal_balance' => 'debit',  'cash_flow_category' => 'investasi', 'tax_type' => 'non_pajak'],
             ['code' => '112105', 'name' => 'Akumulasi Penyusutan Armada',       'category' => 'aset', 'sub_category' => 'aset_tetap', 'normal_balance' => 'kredit', 'cash_flow_category' => 'investasi', 'tax_type' => 'non_pajak'],

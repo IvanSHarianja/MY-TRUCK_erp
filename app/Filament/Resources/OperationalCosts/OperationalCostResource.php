@@ -139,12 +139,21 @@ class OperationalCostResource extends Resource
                     ->modalHeading(fn (OperationalCostRequest $r) => 'Bayar biaya ' . ($r->employee?->name ?? $r->keterangan))
                     ->modalDescription(fn (OperationalCostRequest $r) => $r->keterangan . ' · ' . $r->log_date->format('d M Y')
                         . ($r->asset ? ' · ' . $r->asset->asset_code : ''))
-                    ->fillForm(fn (OperationalCostRequest $r) => ['paid_date' => now()->toDateString()]
+                    ->fillForm(fn (OperationalCostRequest $r) => ['paid_date' => now()->toDateString(),
+                        // Usulan potong kasbon: sebanyak sisa kasbon, maksimal sebesar yang dibayar.
+                        'potong_kasbon' => $r->employee_id ? (int) min(app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance($r->employee_id), (float) $r->total) ?: null : null]
                         + collect(OperationalCostRequest::COMPONENTS)->mapWithKeys(fn ($l, $k) => [$k => $r->{$k} > 0 ? (int) $r->{$k} : null])->all())
                     ->schema([
                         DatePicker::make('paid_date')->label('Tanggal Bayar')->required()->native(false),
                         Select::make('cash_account_id')->label('Dibayar dari Rekening')->required()->native(false)->options(fn () => self::cashOptions()),
                         ...collect(OperationalCostRequest::COMPONENTS)->map(fn ($label, $k) => TextInput::make($k)->label($label)->rupiah())->values()->all(),
+                        TextInput::make('potong_kasbon')->label('Potong Kasbon')->rupiah()
+                            ->visible(fn (OperationalCostRequest $r) => $r->employee_id
+                                && app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance($r->employee_id) > 0)
+                            ->helperText(fn (OperationalCostRequest $r) => $r->employee_id
+                                ? 'Sisa kasbon ' . $r->employee?->name . ': Rp ' . number_format(app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance($r->employee_id), 0, ',', '.')
+                                    . '. Kas yang dibayarkan = total biaya − potongan. Kosongkan bila tidak dipotong.'
+                                : null),
                         FileUpload::make('bukti_tf_path')->buktiTf()->columnSpanFull(),
                     ])
                     ->action(function (OperationalCostRequest $r, array $data) use ($service, $money) {
@@ -153,6 +162,7 @@ class OperationalCostResource extends Resource
                             $service()->pay($r, auth()->user(), [
                                 'paid_date' => $data['paid_date'], 'cash_account_id' => $data['cash_account_id'], 'amounts' => $amounts,
                                 'bukti_tf_path' => $data['bukti_tf_path'] ?? null,
+                                'potong_kasbon' => $money($data['potong_kasbon'] ?? 0),
                             ]);
                         } catch (ValidationException $e) {
                             self::notifyError('Gagal membayar', $e);
@@ -206,6 +216,8 @@ class OperationalCostResource extends Resource
                         Select::make('cash_account_id')->label('Dibayar dari Rekening')->required()->native(false)->options(fn () => self::cashOptions()),
                         FileUpload::make('bukti_tf_path')->buktiTf()
                             ->helperText('Satu bukti transfer untuk semua biaya yang dipilih (mis. satu transfer ke supir untuk seminggu).'),
+                        \Filament\Forms\Components\Toggle::make('potong_kasbon_otomatis')->label('Potong kasbon karyawan otomatis')
+                            ->helperText('Bila supir/operator punya sisa kasbon, dipotong dari pembayarannya sampai kasbon habis.'),
                     ])
                     ->action(function (Collection $records, array $data) use ($service) {
                         $ok = 0;
@@ -215,7 +227,10 @@ class OperationalCostResource extends Resource
                                 continue;
                             }
                             try {
-                                $service()->pay($r, auth()->user(), $data);
+                                $potong = ! empty($data['potong_kasbon_otomatis']) && $r->employee_id
+                                    ? min(app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance($r->employee_id), (float) $r->total)
+                                    : 0;
+                                $service()->pay($r, auth()->user(), $data + ['potong_kasbon' => $potong]);
                                 $ok++;
                             } catch (ValidationException $e) {
                                 $skipped[] = $r->keterangan . ': ' . collect($e->errors())->flatten()->first();

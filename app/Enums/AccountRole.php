@@ -25,6 +25,7 @@ enum AccountRole: string
     case CashPetty               = 'cash_petty';              // Kas Kecil Lapangan (111110)
     case ReceivableUsaha         = 'receivable_usaha';        // Piutang Usaha (111200)
     case ReceivableRetensi       = 'receivable_retensi';      // Piutang Retensi (111210)
+    case ReceivableKaryawan      = 'receivable_karyawan';     // Piutang Karyawan / Kasbon (111280)
     case InventorySolar          = 'inventory_solar';         // Persediaan Solar Depo (111220)
     case PrepaidAsuransi         = 'prepaid_asuransi';        // Asuransi Dibayar Dimuka (111230)
     case Supplies                = 'supplies';                // Perlengkapan Lapangan (111240)
@@ -106,6 +107,7 @@ enum AccountRole: string
             self::CashPetty            => 'Kas Kecil Lapangan',
             self::ReceivableUsaha      => 'Piutang Usaha',
             self::ReceivableRetensi    => 'Piutang Retensi',
+            self::ReceivableKaryawan   => 'Piutang Karyawan (Kasbon)',
             self::InventorySolar       => 'Persediaan Solar (Depo)',
             self::PrepaidAsuransi      => 'Asuransi Dibayar Dimuka',
             self::Supplies             => 'Perlengkapan Lapangan',
@@ -168,7 +170,7 @@ enum AccountRole: string
     {
         return match (true) {
             in_array($this, [
-                self::Cash, self::CashPetty, self::ReceivableUsaha, self::ReceivableRetensi,
+                self::Cash, self::CashPetty, self::ReceivableUsaha, self::ReceivableRetensi, self::ReceivableKaryawan,
                 self::InventorySolar, self::PrepaidAsuransi, self::Supplies, self::PrepaidOperational,
                 self::InventoryMaterial, self::InventorySparepart,
             ], true) => '1. Aset Lancar',
@@ -236,6 +238,7 @@ enum AccountRole: string
             '111250' => self::PrepaidOperational->value,
             '111260' => self::InventoryMaterial->value,
             '111270' => self::InventorySparepart->value,
+            '111280' => self::ReceivableKaryawan->value,
             // Aset Tetap
             '112100' => self::FixedAssetArmada->value,
             '112105' => self::AkumulasiArmada->value,
@@ -317,7 +320,7 @@ enum AccountRole: string
         return match ($this) {
             // Aset Lancar
             self::Cash, self::CashPetty,
-            self::ReceivableUsaha, self::ReceivableRetensi,
+            self::ReceivableUsaha, self::ReceivableRetensi, self::ReceivableKaryawan,
             self::InventorySolar, self::PrepaidAsuransi,
             self::Supplies, self::PrepaidOperational,
             self::InventoryMaterial, self::InventorySparepart => 'aset_lancar',
@@ -498,6 +501,8 @@ enum AccountRole: string
             'piutang usaha'                 => self::ReceivableUsaha,
             'piutang customer'              => self::ReceivableUsaha,
             'piutang retensi'               => self::ReceivableRetensi,
+            'piutang karyawan'              => self::ReceivableKaryawan,
+            'kasbon'                        => self::ReceivableKaryawan,
 
             // === Kas ===
             'kas kecil lapangan'            => self::CashPetty,

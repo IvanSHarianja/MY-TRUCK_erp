@@ -206,9 +206,27 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 ->get()
                                 ->mapWithKeys(fn ($e) => [$e->id => $e->name . ($e->position ? " — {$e->position}" : '')])
                                 ->all())
-                            ->visible(fn (callable $get): bool => $get('method') === 'karyawan')
+                            ->live()
+                            // Juga untuk bayar Gaji / Uang Jalan tunai / transfer → bisa potong kasbon.
+                            ->visible(fn (callable $get): bool => $get('method') === 'karyawan'
+                                || (in_array($get('type'), [QuickTransactionType::BebanGaji->value, QuickTransactionType::BebanUangJalan->value], true)
+                                    && in_array($get('method'), ['kas', 'bank'], true)))
                             ->required(fn (callable $get): bool => $get('method') === 'karyawan')
-                            ->helperText('Beban tetap tercatat di tanggal ini; perusahaan berhutang ke karyawan ini dan membayarnya dari menu Hutang & Cicilan.'),
+                            ->helperText(fn (callable $get): string => $get('method') === 'karyawan'
+                                ? 'Beban tetap tercatat di tanggal ini; perusahaan berhutang ke karyawan ini dan membayarnya dari menu Hutang & Cicilan.'
+                                : 'Opsional — pilih karyawan yang dibayar bila ingin memotong kasbonnya.'),
+
+                        TextInput::make('potong_kasbon')
+                            ->label('Potong Kasbon')
+                            ->rupiah()
+                            ->visible(fn (callable $get): bool => in_array($get('method'), ['kas', 'bank'], true)
+                                && in_array($get('type'), [QuickTransactionType::BebanGaji->value, QuickTransactionType::BebanUangJalan->value], true)
+                                && $get('employee_id')
+                                && app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance((int) $get('employee_id')) > 0)
+                            ->helperText(fn (callable $get): ?string => $get('employee_id')
+                                ? 'Sisa kasbon: Rp ' . number_format(app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance((int) $get('employee_id')), 0, ',', '.')
+                                    . '. Kas yang dibayarkan = Nominal − potongan.'
+                                : null),
 
                         DatePicker::make('due_date')
                             ->label('Rencana Dibayar')
@@ -361,6 +379,8 @@ class QuickTransaction extends Page implements HasForms, HasTable
                 buktiTfPath:    $state['bukti_tf_path'] ?? null,
                 assetId:        ! empty($state['asset_id']) && empty($state['split_units']) ? (int) $state['asset_id'] : null,
                 employeeId:     ($state['method'] ?? null) === 'karyawan' && ! empty($state['employee_id']) ? (int) $state['employee_id'] : null,
+                paidEmployeeId: ($state['method'] ?? null) !== 'karyawan' && ! empty($state['employee_id']) ? (int) $state['employee_id'] : null,
+                potongKasbon:   ($state['method'] ?? null) !== 'karyawan' ? (float) ($state['potong_kasbon'] ?? 0) : 0,
                 dueDate:        ($state['method'] ?? null) === 'karyawan' && ! empty($state['due_date']) ? Carbon::parse($state['due_date']) : null,
                 allocations:    ! empty($state['split_units']) ? array_values($state['allocations'] ?? []) : null,
                 maintenanceType: $state['maintenance_type'] ?? null,

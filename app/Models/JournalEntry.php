@@ -59,6 +59,7 @@ class JournalEntry extends Model
         '/^HT\d{4}-\d+/i',                      // hutang & cicilan HT{YYMM}-NNN(/ke)
         '/^TUTUP-\d{4}/i',                      // jurnal penutup tahunan
         '/^BOP-\d+/i',                          // biaya operasional dari log harian (BOP-{pengajuan})
+        '/^KSB-\d+/i',                          // pencairan kasbon karyawan (KSB-{kasbon})
     ];
 
     public static function isSystemDocumentNumber(?string $documentNumber): bool

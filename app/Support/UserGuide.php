@@ -62,6 +62,7 @@ final class UserGuide
         ['key' => 'tagihan', 'group' => 'Keuangan', 'title' => 'Tagihan & Piutang', 'pages' => [Resources\Invoices\InvoiceResource::class]],
         ['key' => 'biaya-operasional', 'group' => 'Keuangan', 'title' => 'Biaya Operasional (dari Log Harian)', 'pages' => [Resources\OperationalCosts\OperationalCostResource::class]],
         ['key' => 'hutang', 'group' => 'Keuangan', 'title' => 'Hutang & Cicilan', 'pages' => [Resources\Debts\DebtResource::class]],
+        ['key' => 'kasbon', 'group' => 'Keuangan', 'title' => 'Kasbon Karyawan', 'pages' => [Resources\EmployeeAdvances\EmployeeAdvanceResource::class]],
         ['key' => 'jurnal-umum', 'group' => 'Keuangan', 'title' => 'Jurnal Umum', 'pages' => [Resources\JournalEntries\JournalEntryResource::class]],
         ['key' => 'laporan-harian', 'group' => 'Keuangan', 'title' => 'Laporan Harian Keuangan', 'pages' => [Reports\DailyReport::class]],
         ['key' => 'buku-besar', 'group' => 'Keuangan', 'title' => 'Buku Besar', 'pages' => [Reports\GeneralLedger::class]],

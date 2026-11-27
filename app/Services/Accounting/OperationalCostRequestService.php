@@ -166,9 +166,21 @@ class OperationalCostRequestService
             $req = $this->lockPending($request);
             $this->applyAmounts($req, $data['amounts'] ?? null);
 
-            $journal = $this->postJournal($company, $req, $date, $user, [
-                'account_id' => $cash->id, 'description' => 'Dibayar ' . ($req->employee?->name ?? 'tunai'),
-            ], $data['bukti_tf_path'] ?? null);
+            // Kasbon karyawan dipotong dari pembayaran ini (masukan 2026-11-26):
+            // Cr Piutang Karyawan sebesar potongan, kas keluar sisanya.
+            $kasbon = app(EmployeeAdvanceService::class);
+            $potong = round((float) ($data['potong_kasbon'] ?? 0));
+            $potongLine = $kasbon->creditLine($company->id, $req->employee_id, $potong, (float) $req->total);
+            $credits = array_values(array_filter([
+                $potongLine,
+                $req->total - $potong > 0 ? ['account_id' => $cash->id, 'description' => 'Dibayar ' . ($req->employee?->name ?? 'tunai'),
+                    'debit' => 0, 'kredit' => (float) $req->total - $potong] : null,
+            ]));
+
+            $journal = $this->postJournal($company, $req, $date, $user, $credits, $data['bukti_tf_path'] ?? null);
+            if ($potongLine) {
+                $kasbon->recordDeduction($journal, $req->employee_id, $potong, $req, 'Potong dari ' . $req->keterangan);
+            }
 
             $req->update([
                 'status' => 'dibayar', 'paid_date' => $date->toDateString(), 'cash_account_id' => $cash->id,
@@ -203,9 +215,10 @@ class OperationalCostRequestService
                 $due = $logDate->copy();
             }
 
-            $journal = $this->postJournal($company, $req, $logDate, $user, [
+            $journal = $this->postJournal($company, $req, $logDate, $user, [[
                 'account_id' => $payable->id, 'description' => "Belum dibayar ke {$employee->name}",
-            ]);
+                'debit' => 0, 'kredit' => (float) $req->total,
+            ]]);
 
             $debt = $this->debts->create($company, $user, [
                 'jenis'               => 'karyawan',
@@ -309,7 +322,8 @@ class OperationalCostRequestService
         ];
     }
 
-    private function postJournal(Company $company, OperationalCostRequest $req, Carbon $date, User $user, array $creditLine, ?string $buktiTfPath = null): JournalEntry
+    /** @param list<array{account_id:int, description:string, debit:float, kredit:float}> $creditLines */
+    private function postJournal(Company $company, OperationalCostRequest $req, Carbon $date, User $user, array $creditLines, ?string $buktiTfPath = null): JournalEntry
     {
         $accounts = $this->expenseAccounts($company->id);
         $prefix = $req->asset ? '[' . $req->asset->asset_code . '] ' : '';
@@ -328,7 +342,7 @@ class OperationalCostRequestService
                 ];
             }
         }
-        $lines[] = $creditLine + ['debit' => 0, 'kredit' => (float) $req->total];
+        array_push($lines, ...$creditLines);
 
         return $this->journals->createEntryWithLines(
             company:          $company,

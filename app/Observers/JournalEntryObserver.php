@@ -74,6 +74,15 @@ class JournalEntryObserver
                 ]);
             }
 
+            // Jurnal pencairan kasbon (KSB-): batalkan dari menu Kasbon Karyawan.
+            if ($entry->sourceIs(\App\Models\EmployeeAdvanceEntry::class) && ! \App\Services\Accounting\EmployeeAdvanceService::$voiding) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => 'Jurnal ini pencairan kasbon karyawan. Batalkan lewat menu Kasbon Karyawan.',
+                ]);
+            }
+            // Potongan kasbon di jurnal pembayaran yang dibatalkan → sisa kasbon kembali.
+            DB::table('employee_advance_entries')->where('journal_entry_id', $entry->id)->where('jenis', 'potongan')->delete();
+
             // Jurnal pembayaran biaya operasional (BOP-): batalkan dari menu Biaya Operasional.
             if ($entry->sourceIs(\App\Models\OperationalCostRequest::class) && ! \App\Services\Accounting\OperationalCostRequestService::$voiding) {
                 throw \Illuminate\Validation\ValidationException::withMessages([

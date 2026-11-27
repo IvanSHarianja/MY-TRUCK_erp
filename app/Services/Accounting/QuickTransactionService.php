@@ -54,6 +54,8 @@ class QuickTransactionService
         ?string $maintenanceType = null,
         ?int $vendorId = null,
         float $adminFee = 0,
+        ?int $paidEmployeeId = null,
+        float $potongKasbon = 0,
     ): JournalEntry {
         if ($amount <= 0) {
             throw ValidationException::withMessages([
@@ -113,6 +115,22 @@ class QuickTransactionService
                 ->where('company_id', $company->id)
                 ->where('code', 'UMUM')
                 ->first();
+        }
+
+        // === Bayar gaji / uang jalan ke karyawan + potong kasbon (masukan 2026-11-26) ===
+        $potong = round(max(0, $potongKasbon));
+        $paidEmployee = null;
+        $potongLine = null;
+        if ($potong > 0) {
+            if (! in_array($type, [QuickTransactionType::BebanGaji, QuickTransactionType::BebanUangJalan], true)
+                || ! in_array($resolvedMethod, ['kas', 'bank'], true)) {
+                throw ValidationException::withMessages(['potong_kasbon' =>
+                    'Potong kasbon hanya untuk pembayaran Gaji / Uang Jalan secara tunai atau transfer.']);
+            }
+            $paidEmployee = $paidEmployeeId
+                ? \App\Models\Employee::withoutGlobalScopes()->where('company_id', $company->id)->find($paidEmployeeId)
+                : null;
+            $potongLine = app(EmployeeAdvanceService::class)->creditLine($company->id, $paidEmployee?->id, $potong, $amount);
         }
 
         // === Belum dibayar ke karyawan → wajib pilih karyawan ===
@@ -257,7 +275,7 @@ class QuickTransactionService
         return \Illuminate\Support\Facades\DB::transaction(function () use (
             $company, $type, $txDate, $businessUnit, $desc, $amount, $buktiTfPath, $drAccountId, $crAccountId,
             $asset, $lineDesc, $allocLines, $employee, $counterAccount, $dueDate,
-            $maintenanceType, $vendorId, $fee, $feeAccount, $kasDiKredit,
+            $maintenanceType, $vendorId, $fee, $feeAccount, $kasDiKredit, $potong, $potongLine, $paidEmployee,
         ) {
         $journal = $this->journalService->createEntryWithLines(
             company: $company,
@@ -297,17 +315,24 @@ class QuickTransactionService
                     'debit' => $fee,
                     'kredit' => 0,
                 ] : null,
-                [
+                $potongLine,
+                // Kas keluar = nominal + biaya admin − potongan kasbon (baris kas hilang bila 0).
+                ($kasDiKredit ? $amount + $fee - $potong : $amount) > 0 ? [
                     'account_id' => $crAccountId,
-                    'description' => $employee ? "{$desc} — belum dibayar ke {$employee->name}" : $desc,
+                    'description' => $employee ? "{$desc} — belum dibayar ke {$employee->name}"
+                        : ($paidEmployee ? "{$desc} — dibayar ke {$paidEmployee->name}" : $desc),
                     'debit' => 0,
-                    'kredit' => $kasDiKredit ? $amount + $fee : $amount,
-                ],
+                    'kredit' => $kasDiKredit ? $amount + $fee - $potong : $amount,
+                ] : null,
             ])),
         );
 
         // Beban pemeliharaan per unit → tercatat juga di riwayat pemeliharaan unit
         // (masukan 2026-11-26). Tanpa jurnal kedua: log menunjuk jurnal transaksi ini.
+        if ($potongLine) {
+            app(EmployeeAdvanceService::class)->recordDeduction($journal, $paidEmployee->id, $potong, $journal, "Potong dari {$type->label()} — {$desc}");
+        }
+
         if ($type === QuickTransactionType::BebanSparepart) {
             $this->recordMaintenanceHistory($company, $journal, $txDate, $desc, $asset, $allocLines, $maintenanceType, $vendorId, $buktiTfPath);
         }
