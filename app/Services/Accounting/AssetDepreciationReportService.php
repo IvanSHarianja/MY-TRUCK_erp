@@ -36,9 +36,9 @@ class AssetDepreciationReportService
      *   totals: array{purchase_price: float, akumulasi: float, nilai_buku: float, next_month_dep: float},
      * }
      */
-    public function getReport(int $companyId, int $year, int $month, array $filters = []): array
+    public function getReport(int $companyId, int $year, int $month, array $filters = [], ?\Carbon\CarbonInterface $asOfDate = null): array
     {
-        $asOf = Carbon::create($year, $month, 1)->endOfMonth();
+        $asOf = $asOfDate ? Carbon::parse($asOfDate)->startOfDay() : Carbon::create($year, $month, 1)->endOfMonth();
 
         // 1. Ambil aset (dengan filter)
         $assetQuery = Asset::withoutGlobalScopes()
@@ -70,7 +70,9 @@ class AssetDepreciationReportService
             // Sama dengan Neraca: periode jurnal (bukan tanggal), tanpa jurnal pembalik.
             // Dulu pembalik ikut → penyusutan yang di-void terkurang dua kali.
             ->whereNotIn('je.document_type', ['pembalik', 'penutup'])
-            ->whereRaw('(je.period_year * 100 + je.period_month) <= ?', [$year * 100 + $month])
+            ->when($asOfDate !== null,
+                fn ($q) => $q->where('je.entry_date', '<', $asOf->copy()->addDay()->toDateString()),
+                fn ($q) => $q->whereRaw('(je.period_year * 100 + je.period_month) <= ?', [$year * 100 + $month]))
             ->where('a.category', 'aset')
             ->where('a.sub_category', 'aset_tetap')
             ->where('a.normal_balance', 'kredit') // = akumulasi (kontra-aset)
@@ -128,7 +130,7 @@ class AssetDepreciationReportService
         }
 
         return [
-            'period_label' => $this->periodLabel($year, $month),
+            'period_label' => $asOfDate ? 'Per ' . \App\Support\DateRange::tanggal($asOf) : $this->periodLabel($year, $month),
             'as_of'        => $asOf->toDateString(),
             'rows'         => $rows,
             'totals'       => [

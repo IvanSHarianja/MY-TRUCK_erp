@@ -256,10 +256,11 @@ class InvoiceServiceTest extends TestCase
 
         $lines = $journal->lines->sortBy('sort_order')->values();
 
-        // Line 1: Dr Piutang (111200)
+        // Line 1: Dr Piutang Usaha per lini (111200-{lini}, audit 2026-11-28)
         $this->assertGreaterThan(0, (float) $lines[0]->debit);
         $this->assertSame(0.0, (float) $lines[0]->kredit);
-        $this->assertSame('111200', $lines[0]->account->code);
+        $this->assertStringStartsWith('111200-', $lines[0]->account->code);
+        $this->assertSame($issued->business_unit_id, $lines[0]->account->business_unit_id);
 
         // Line 2: Cr Pendapatan (441xxx)
         $this->assertSame(0.0, (float) $lines[1]->debit);

@@ -19,6 +19,7 @@ class IncomeStatement extends Page implements HasForms
 {
     use InteractsWithForms;
     use RequiresReportPermission;
+    use \App\Filament\Pages\Reports\Concerns\HasReportDateRange;
 
     protected string $view = 'filament.pages.reports.income-statement';
 
@@ -50,6 +51,7 @@ class IncomeStatement extends Page implements HasForms
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('gray')
                 ->url(fn () => route('pdf.income-statement', [
+                    ...$this->rangeQuery(),
                     'tenant'           => $tenant->slug,
                     'year'             => $this->year,
                     'month'            => $this->month,
@@ -70,11 +72,11 @@ class IncomeStatement extends Page implements HasForms
 
     public function mount(): void
     {
+        $this->initDateRange();
         $tenant      = Filament::getTenant();
-        $this->year  = $tenant?->fiscal_year ?? now()->year;
-        $this->month = (int) now()->month;
 
         $this->form->fill([
+            ...$this->dateRangeState(),
             'year'             => $this->year,
             'month'            => $this->month,
             'business_unit_id' => null,
@@ -95,26 +97,7 @@ class IncomeStatement extends Page implements HasForms
             ->statePath('data')
             ->columns(3)
             ->components([
-                Select::make('year')
-                    ->label('Tahun')
-                    ->options(collect(range(2020, (int) now()->year + 1))
-                        ->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                    ->default(now()->year)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->year = (int) $state),
-
-                Select::make('month')
-                    ->label('Sampai Bulan')
-                    ->options([
-                        null => 'Semua bulan (kumulatif)',
-                        1    => 'Januari',  2 => 'Februari', 3 => 'Maret',     4 => 'April',
-                        5    => 'Mei',      6 => 'Juni',     7 => 'Juli',      8 => 'Agustus',
-                        9    => 'September',10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-                    ])
-                    ->default((int) now()->month)
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->month = $state ? (int) $state : null),
+                ...$this->dateRangeFields(),
 
                 Select::make('business_unit_id')
                     ->label('Lini Bisnis')
@@ -131,11 +114,13 @@ class IncomeStatement extends Page implements HasForms
         $report = app(IncomeStatementService::class)->getReport(
             $tenant->getKey(),
             $this->year,
-            $this->month,
+            null,
             $this->businessUnitId,
+            null,
+            $this->range(),
         );
 
-        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
+        $periodLabel = $this->range()->label();
 
         $unitLabel = $this->businessUnitId
             ? BusinessUnit::find($this->businessUnitId)?->name

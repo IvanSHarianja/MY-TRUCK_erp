@@ -96,7 +96,7 @@ class Feedback20261123Test extends TestCase
             ->fillForm([
                 'jenis' => 'leasing', 'kreditur' => 'Mandiri Tunas Finance',
                 'payable_account_id' => $this->postableAccount($this->company, '222100')->id,
-                'tanggal_mulai' => '2026-11-01', 'jatuh_tempo_pertama' => '2026-12-01',
+                'tanggal_mulai' => '2026-11-01', 'jatuh_tempo_pertama' => '2026-12-01', 'asal' => 'tercatat',
                 'bunga_mode' => 'nominal', 'bunga_nominal' => '150.000',
             ])
             // Daftar cicilan langsung muncul begitu pokok & tenor diisi — tanpa simpan dulu.
@@ -129,7 +129,7 @@ class Feedback20261123Test extends TestCase
             ->fillForm([
                 'jenis' => 'bank', 'kreditur' => 'Bank BRI',
                 'payable_account_id' => $this->postableAccount($this->company, '222110')->id,
-                'tanggal_mulai' => '2026-11-01', 'jatuh_tempo_pertama' => '2026-12-01', 'bunga_pct' => 6,
+                'tanggal_mulai' => '2026-11-01', 'jatuh_tempo_pertama' => '2026-12-01', 'bunga_pct' => 6, 'asal' => 'tercatat',
             ])
             ->set('data.tenor_bulan', 2)
             ->set('data.pokok', '6.000.000')
@@ -319,7 +319,7 @@ class Feedback20261123Test extends TestCase
             ->fillForm([
                 'jenis' => 'bank', 'kreditur' => 'BPR Bank Gunung Slamet',
                 'payable_account_id' => $this->postableAccount($this->company, '222110')->id,
-                'tanggal_mulai' => '2026-09-24', 'jatuh_tempo_pertama' => '2026-10-24',
+                'tanggal_mulai' => '2026-09-24', 'jatuh_tempo_pertama' => '2026-10-24', 'asal' => 'tercatat',
                 'bunga_mode' => 'anuitas', 'bunga_pct' => 10,
             ])
             ->set('data.tenor_bulan', 48)

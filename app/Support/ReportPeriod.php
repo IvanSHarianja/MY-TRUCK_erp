@@ -27,9 +27,24 @@ class ReportPeriod
         return Carbon::create($year, $m, 1)->daysInMonth . ' ' . self::BULAN[$m - 1] . ' ' . $year;
     }
 
-    public static function range(int $year, ?int $month): string
+    /** $fromMonth: awal rentang (null/1 = sejak 1 Januari). */
+    public static function range(int $year, ?int $month, ?int $fromMonth = null): string
     {
-        return '1 Januari – ' . self::endOf($year, $month);
+        $from = ($fromMonth !== null && $fromMonth > 1) ? $fromMonth : 1;
+
+        return '1 ' . self::BULAN[$from - 1] . ' – ' . self::endOf($year, $month);
+    }
+
+    /** Normalisasi rentang bulan Laba Rugi: dari ≤ sampai; null = Januari / Desember. */
+    public static function normalizeRange(?int $fromMonth, ?int $month): array
+    {
+        $from = $fromMonth && $fromMonth >= 1 && $fromMonth <= 12 ? $fromMonth : null;
+        $to   = $month && $month >= 1 && $month <= 12 ? $month : null;
+        if ($from !== null && $to !== null && $from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+
+        return [$from === 1 ? null : $from, $to];
     }
 
     public static function month(int $year, ?int $month): string

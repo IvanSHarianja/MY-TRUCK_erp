@@ -75,6 +75,7 @@ final class UserGuide
             Reports\IncomeStatementMatrix::class,
             Reports\IncomeStatementByAsset::class,
             Reports\EquityStatement::class,
+            Reports\LedgerReconciliation::class,
         ]],
         ['key' => 'arus-kas', 'group' => 'Keuangan', 'title' => 'Arus Kas', 'pages' => [Reports\CashFlow::class, Reports\CashFlowLak::class]],
         ['key' => 'laporan-aset', 'group' => 'Keuangan', 'title' => 'Penyusutan & Biaya per Unit', 'pages' => [Reports\AssetDepreciation::class, Reports\AssetCostPerUnit::class, Reports\StandardVsActualCost::class]],

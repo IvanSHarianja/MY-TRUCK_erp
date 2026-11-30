@@ -39,6 +39,8 @@ class TrialBalanceService
         ?int $businessUnitId = null,
         bool $includeZero = false,
         string $scopeMode = 'cumulative',
+        ?int $fromMonth = null,
+        ?\App\Support\DateRange $range = null,
     ): Collection {
         // BUG-16: parameter $scopeMode kontrol filter periode.
         //   'cumulative' (default) — semua transaksi <= $year (untuk Neraca/BS,
@@ -61,7 +63,9 @@ class TrialBalanceService
             // supaya laba tahun itu tetap tampil; Neraca Saldo/Neraca (cumulative)
             // memuatnya supaya Laba Ditahan bertambah & akun L/R kembali nol.
             ->when($scopeMode === 'period', fn ($q) => $q->where('je.document_type', '!=', 'penutup'))
-            ->when($scopeMode === 'cumulative', function ($q) use ($year, $month) {
+            // Rentang tanggal (Dari–Sampai tanggal) menggantikan filter tahun/bulan.
+            ->when($range !== null, fn ($q) => $scopeMode === 'cumulative' ? $range->whereUntil($q) : $range->whereBetween($q))
+            ->when($range === null && $scopeMode === 'cumulative', function ($q) use ($year, $month) {
                 // Neraca / TB: kumulatif sejak inception s/d $year (dan optionally $month)
                 $q->where('je.period_year', '<=', $year)
                     ->when($month !== null, function ($q2) use ($year, $month) {
@@ -73,11 +77,13 @@ class TrialBalanceService
                                });
                         });
                     });
-            }, function ($q) use ($year, $month) {
+            })->when($range === null && $scopeMode !== 'cumulative', function ($q) use ($year, $month, $fromMonth) {
                 // L/R (period mode): HANYA tahun berjalan. Kalau month diisi,
                 // batasi lebih ketat ke bulan Jan s/d $month tahun $year.
                 $q->where('je.period_year', $year)
-                    ->when($month !== null, fn ($q2) => $q2->where('je.period_month', '<=', $month));
+                    ->when($month !== null, fn ($q2) => $q2->where('je.period_month', '<=', $month))
+                    // Laba Rugi "dari bulan – sampai bulan" (masukan 2026-11-28).
+                    ->when($fromMonth !== null && $fromMonth > 1, fn ($q2) => $q2->where('je.period_month', '>=', $fromMonth));
             })
             ->when($businessUnitId !== null, fn ($q) => $q->where('je.business_unit_id', $businessUnitId))
             ->groupBy('jl.account_id')
@@ -132,9 +138,9 @@ class TrialBalanceService
      *
      * @return array<string, Collection>
      */
-    public function getBalancesByCategory(int $companyId, int $year, ?int $month = null): array
+    public function getBalancesByCategory(int $companyId, int $year, ?int $month = null, ?\App\Support\DateRange $range = null): array
     {
-        $balances = $this->getBalances($companyId, $year, $month);
+        $balances = $this->getBalances($companyId, $year, $month, range: $range);
 
         return [
             'aset'       => $balances->where('category', 'aset')->values(),
@@ -151,9 +157,9 @@ class TrialBalanceService
      *
      * @return array{total_debit: float, total_kredit: float, is_balanced: bool}
      */
-    public function getGrandTotal(int $companyId, int $year, ?int $month = null): array
+    public function getGrandTotal(int $companyId, int $year, ?int $month = null, ?\App\Support\DateRange $range = null): array
     {
-        $balances = $this->getBalances($companyId, $year, $month);
+        $balances = $this->getBalances($companyId, $year, $month, range: $range);
 
         $totalDebit  = (float) $balances->sum('saldo_debit');
         $totalKredit = (float) $balances->sum('saldo_kredit');

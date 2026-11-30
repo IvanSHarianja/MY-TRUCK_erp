@@ -28,6 +28,27 @@ class ViewDebt extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            // Hutang lama tanpa jurnal (sebelum audit 2026-11-28) belum tampil di Neraca.
+            Action::make('catat_neraca')
+                ->label('Catat ke Neraca (saldo awal)')->icon(Heroicon::OutlinedScale)->color('warning')
+                ->authorize(fn () => ($t = \Filament\Facades\Filament::getTenant()) && auth()->user()?->canIn($t, \App\Enums\Permission::DebtManage))
+                ->visible(fn () => app(DebtService::class)->canRecordOpening($this->getRecord()))
+                ->requiresConfirmation()
+                ->modalHeading('Catat hutang lama ke Neraca?')
+                ->modalDescription(fn () => 'Hutang ini belum punya jurnal, jadi tidak tampil di Neraca. Sistem membuat jurnal saldo awal: '
+                    . 'Dr Ekuitas Saldo Awal / Cr ' . ($this->getRecord()->payableAccount?->name ?? 'akun hutang')
+                    . ' sebesar pokok Rp ' . number_format((float) $this->getRecord()->pokok, 0, ',', '.')
+                    . '. Jangan dipakai bila hutang ini sudah dijurnal manual (mis. pembelian aset kredit).')
+                ->action(function () {
+                    try {
+                        $j = app(DebtService::class)->recordOpening($this->getRecord(), auth()->user());
+                    } catch (ValidationException $e) {
+                        Notification::make()->danger()->title('Gagal')->body(collect($e->errors())->flatten()->implode(' '))->send();
+
+                        return;
+                    }
+                    Notification::make()->success()->title("Tercatat di Buku Besar ({$j->entry_number})")->send();
+                }),
             Action::make('delete')
                 ->label('Hapus')->icon(Heroicon::OutlinedTrash)->color('danger')
                 ->authorize(fn () => auth()->user()->can('delete', $this->getRecord()))

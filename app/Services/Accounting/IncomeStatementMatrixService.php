@@ -22,7 +22,7 @@ class IncomeStatementMatrixService
      * - labaBersihPerLini: ...
      * - marginPerLini: ...
      */
-    public function getReport(int $companyId, int $year, ?int $month = null): array
+    public function getReport(int $companyId, int $year, ?int $month = null, ?int $fromMonth = null, ?\App\Support\DateRange $range = null): array
     {
         $businessUnits = BusinessUnit::withoutGlobalScopes()
             ->where('company_id', $companyId)
@@ -45,8 +45,9 @@ class IncomeStatementMatrixService
             // sebagai audit trail di buku besar.
             ->whereNotIn('je.document_type', ['pembalik', 'penutup'])   // penutup: lihat TrialBalanceService
             // BUG-16: L/R hanya periode berjalan, bukan kumulatif sejak inception
-            ->where('je.period_year', $year)
-            ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month))
+            ->when($range !== null, fn ($q) => $range->whereBetween($q), fn ($q) => $q->where('je.period_year', $year)
+                ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month))
+                ->when($fromMonth !== null && $fromMonth > 1, fn ($q) => $q->where('je.period_month', '>=', $fromMonth)))
             ->whereIn('a.category', ['pendapatan', 'beban'])
             ->select(
                 'a.id as account_id',

@@ -10,7 +10,7 @@ Menu **Hutang & Cicilan** mencatat pinjaman bank, leasing unit, hutang vendor, d
 | Akun Hutang | Akun kewajiban, mis. Utang Bank, Utang Leasing |
 | Pokok, Bunga, Tenor | **Cara Hitung Bunga** — pilih sesuai surat bank/leasing: *Persen flat / tahun*, *Anuitas* (bunga efektif), atau *Nominal Rp / bulan*. Tenor dalam bulan (hutang sekali bayar: 1) |
 | Tanggal Mulai & Jatuh Tempo Pertama | Cicilan berikutnya jatuh tempo di tanggal yang sama tiap bulan |
-| Dana Diterima di | **Isi** bila dana pinjaman baru masuk rekening → jurnal Kas / Hutang, lalu lampirkan **Bukti Dana Masuk** (opsional; dibuka lewat tombol **Bukti Pencairan** di daftar hutang). **Kosongkan** untuk hutang lama yang sudah tercatat di saldo awal |
+| Asal Hutang | **Dana pinjaman masuk ke rekening** → jurnal Dr Kas / Cr Hutang; pilih **Dana Diterima di** dan lampirkan **Bukti Dana Masuk** (opsional; dibuka lewat tombol **Bukti Pencairan**). **Hutang lama (sebelum memakai MY-TRUCK)** → jurnal saldo awal Dr Ekuitas Saldo Awal / Cr Hutang sebesar pokok (isi pokok = sisa pokok saat mulai memakai MY-TRUCK). **Sudah tercatat di jurnal lain** → tanpa jurnal baru, mis. aset dibeli kredit di menu Armada & Alat Berat |
 
 Begitu **Pokok Hutang** dan **Tenor** diisi, daftar **Jadwal Cicilan** langsung muncul di form — sebelum disimpan. Mengubah pokok, bunga, tenor, atau jatuh tempo pertama menyusun ulang daftarnya.
 
@@ -66,6 +66,10 @@ Pembelian material dengan metode **Kredit** otomatis masuk ke menu ini sebagai h
 
 ### Satu pintu pembayaran
 
-Selama masih ada hutang **berjalan** di menu ini untuk sebuah akun utang (mis. Utang Vendor), transaksi **Bayar Utang** di menu Transaksi untuk akun itu **ditolak** — bayar dari sini supaya cicilannya tercatat lunas dan tidak terbayar dua kali. Hutang vendor lama yang belum ada di menu ini: catat dulu lewat **Catat Hutang** dengan **Dana Diterima di** dikosongkan.
+Selama masih ada hutang **berjalan** di menu ini untuk sebuah akun utang (mis. Utang Vendor), transaksi **Bayar Utang** di menu Transaksi untuk akun itu **ditolak** — bayar dari sini supaya cicilannya tercatat lunas dan tidak terbayar dua kali. Hutang vendor lama yang belum ada di menu ini: catat dulu lewat **Catat Hutang** dengan asal **Hutang lama** (bila belum ada di Neraca) atau **Sudah tercatat di jurnal lain** (bila saldonya sudah dijurnal).
+
+### Hutang yang belum tampil di Neraca
+
+Hutang yang dicatat sebelum ada pilihan *Asal Hutang* tanpa "Dana Diterima di" tidak punya jurnal, jadi **tidak tampil di Neraca**. Kolom **Di Neraca** di daftar hutang menandainya **Belum**. Buka hutangnya lalu klik **Catat ke Neraca (saldo awal)**. Jangan dipakai bila hutang itu sudah dijurnal manual (mis. pembelian aset kredit lewat Jurnal Umum). Daftar lengkapnya juga ada di **Rekonsiliasi Buku Besar**.
 
 > Membutuhkan akun **Beban Bunga** (peran *opex_bunga* / kode 552700) bila ada bunga atau denda.

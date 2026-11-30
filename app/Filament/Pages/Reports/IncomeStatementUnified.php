@@ -32,6 +32,7 @@ class IncomeStatementUnified extends Page implements HasForms
 {
     use InteractsWithForms;
     use RequiresReportPermission;
+    use \App\Filament\Pages\Reports\Concerns\HasReportDateRange;
 
     protected string $view = 'filament.pages.reports.income-statement-unified';
 
@@ -67,13 +68,10 @@ class IncomeStatementUnified extends Page implements HasForms
 
     public function mount(): void
     {
-        $tenant      = Filament::getTenant();
-        $this->year  = $tenant?->fiscal_year ?? now()->year;
-        $this->month = (int) now()->month;
+        $this->initDateRange();
 
         $this->form->fill([
-            'year'              => $this->year,
-            'month'             => $this->month,
+            ...$this->dateRangeState(),
             'business_unit_id'  => null,
             'asset_type_filter' => null,
         ]);
@@ -100,19 +98,16 @@ class IncomeStatementUnified extends Page implements HasForms
                     return match ($this->activeTab) {
                         'per_lini' => route('pdf.income-statement-matrix', [
                             'tenant' => $tenant->slug,
-                            'year'   => $this->year,
-                            'month'  => $this->month,
+                            ...$this->rangeQuery(),
                         ]),
                         'per_unit' => route('pdf.income-statement-by-asset', [
                             'tenant' => $tenant->slug,
-                            'year'   => $this->year,
-                            'month'  => $this->month,
+                            ...$this->rangeQuery(),
                             'type'   => $this->assetTypeFilter,
                         ]),
                         default => route('pdf.income-statement', [
                             'tenant'           => $tenant->slug,
-                            'year'             => $this->year,
-                            'month'            => $this->month,
+                            ...$this->rangeQuery(),
                             'business_unit_id' => $this->businessUnitId,
                         ]),
                     };
@@ -136,26 +131,7 @@ class IncomeStatementUnified extends Page implements HasForms
             ->statePath('data')
             ->columns(4)
             ->components([
-                Select::make('year')
-                    ->label('Tahun')
-                    ->options(collect(range(2020, (int) now()->year + 1))
-                        ->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                    ->default(now()->year)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->year = (int) $state),
-
-                Select::make('month')
-                    ->label('Sampai Bulan')
-                    ->options([
-                        null => 'Semua bulan (kumulatif)',
-                        1    => 'Januari',  2 => 'Februari', 3 => 'Maret',     4 => 'April',
-                        5    => 'Mei',      6 => 'Juni',     7 => 'Juli',      8 => 'Agustus',
-                        9    => 'September',10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-                    ])
-                    ->default((int) now()->month)
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->month = $state ? (int) $state : null),
+                ...$this->dateRangeFields(),
 
                 // Filter khusus tab Ringkasan: pilih lini bisnis.
                 Select::make('business_unit_id')
@@ -191,7 +167,7 @@ class IncomeStatementUnified extends Page implements HasForms
         $tenant = Filament::getTenant();
         $tenantId = $tenant->getKey();
 
-        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
+        $periodLabel = $this->range()->label();
 
         $base = [
             'activeTab'   => $this->activeTab,
@@ -202,7 +178,7 @@ class IncomeStatementUnified extends Page implements HasForms
         // Load data sesuai tab aktif (lazy — tab lain tidak query DB).
         if ($this->activeTab === 'ringkasan') {
             $report = app(IncomeStatementService::class)->getReport(
-                $tenantId, $this->year, $this->month, $this->businessUnitId,
+                $tenantId, $this->year, null, $this->businessUnitId, null, $this->range(),
             );
             $unitLabel = $this->businessUnitId
                 ? BusinessUnit::find($this->businessUnitId)?->name
@@ -212,14 +188,14 @@ class IncomeStatementUnified extends Page implements HasForms
 
         if ($this->activeTab === 'per_lini') {
             $report = app(IncomeStatementMatrixService::class)->getReport(
-                $tenantId, $this->year, $this->month,
+                $tenantId, $this->year, null, null, $this->range(),
             );
             return array_merge($base, $report);
         }
 
         // per_unit
         $report = app(IncomeStatementByAssetService::class)->getReport(
-            $tenantId, $this->year, $this->month,
+            $tenantId, $this->year, null, null, $this->range(),
         );
 
         // Filter jenis aset + hanya aset dengan aktivitas; total dihitung ulang dari baris yang tampil.

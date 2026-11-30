@@ -85,7 +85,7 @@ class OwnerApprovalFinanceUiTest extends TestCase
         Livewire::test(CreateDebt::class)
             ->fillForm([
                 'jenis' => 'bank', 'kreditur' => 'Bank BRI', 'payable_account_id' => $this->postableAccount($this->company, '222110')->id,
-                'pokok' => '12.000.000', 'bunga_pct' => 6, 'tenor_bulan' => 6,
+                'asal' => 'tercatat', 'pokok' => '12.000.000', 'bunga_pct' => 6, 'tenor_bulan' => 6,
                 'tanggal_mulai' => now()->toDateString(), 'jatuh_tempo_pertama' => now()->addDays(3)->toDateString(),
             ])
             ->call('create')

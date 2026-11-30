@@ -41,10 +41,15 @@ class EquityStatementService
      *   modalPemilik: float, labaDitahan: float, labaBerjalan: float
      * }
      */
-    public function getReport(int $companyId, int $year, ?int $month = null): array
+    public function getReport(int $companyId, int $year, ?int $month = null, ?\App\Support\DateRange $range = null): array
     {
-        $saldoAwal = (float) $this->balanceSheet->getReport($companyId, $year - 1, 12)['totalEkuitas'];
-        $akhir = $this->balanceSheet->getReport($companyId, $year, $month);
+        // Rentang tanggal: ekuitas awal = Neraca sehari sebelum "Dari", akhir = Neraca per "Sampai".
+        $saldoAwal = $range
+            ? (float) $this->balanceSheet->getReport($companyId, $year, null, $range->from->copy()->subDay())['totalEkuitas']
+            : (float) $this->balanceSheet->getReport($companyId, $year - 1, 12)['totalEkuitas'];
+        $akhir = $range
+            ? $this->balanceSheet->getReport($companyId, $year, null, $range->to)
+            : $this->balanceSheet->getReport($companyId, $year, $month);
 
         $modalIds = \App\Models\Account::idsByRole(AccountRole::EquityModal, $companyId);
         $priveIds = \App\Models\Account::idsByRole(AccountRole::EquityPrive, $companyId);
@@ -60,8 +65,8 @@ class EquityStatementService
             ->where('je.status', 'posted')
             ->whereNotIn('je.document_type', ['pembalik', 'penutup'])
             ->whereIn('a.category', ['ekuitas', 'penutup'])
-            ->where('je.period_year', $year)
-            ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month))
+            ->when($range !== null, fn ($q) => $range->whereBetween($q), fn ($q) => $q->where('je.period_year', $year)
+                ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month)))
             ->groupBy('jl.account_id', 'je.document_type')
             ->selectRaw('jl.account_id, je.document_type, SUM(jl.kredit) - SUM(jl.debit) as net')
             ->get();
@@ -83,7 +88,9 @@ class EquityStatementService
             }
         }
 
-        $labaPeriode = (float) $this->incomeStatement->getNetProfit($companyId, $year, $month);
+        $labaPeriode = $range
+            ? (float) $this->incomeStatement->getReport($companyId, $year, null, null, null, $range)['labaBersih']
+            : (float) $this->incomeStatement->getNetProfit($companyId, $year, $month);
         $totalEkuitas = (float) $akhir['totalEkuitas'];
         $hitung = $saldoAwal + $saldoAwalJurnal + $setoranModal - $prive + $mutasiLain + $labaPeriode;
         $selisih = round($totalEkuitas - $hitung, 2);

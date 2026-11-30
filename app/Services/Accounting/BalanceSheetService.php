@@ -35,9 +35,15 @@ class BalanceSheetService
      *   selisih: float
      * }
      */
-    public function getReport(int $companyId, int $year, ?int $month = null): array
+    /** $asOf: Neraca per tanggal (filter "Per tanggal"); menggantikan $year/$month. */
+    public function getReport(int $companyId, int $year, ?int $month = null, ?\Carbon\CarbonInterface $asOf = null): array
     {
-        $balances = $this->trialBalance->getBalances($companyId, $year, $month);
+        $range = $asOf ? new \App\Support\DateRange($asOf, $asOf) : null;
+        if ($asOf) {
+            $year = (int) $asOf->year;
+            $month = null;
+        }
+        $balances = $this->trialBalance->getBalances($companyId, $year, $month, range: $range);
 
         // Setiap baris dapat `nilai` BERTANDA sesuai sisi neraca:
         //   Aset             : debit − kredit  (akumulasi penyusutan otomatis negatif)
@@ -114,7 +120,7 @@ class BalanceSheetService
         //    = 0 karena sudah di Laba Ditahan; tidak terhitung dua kali).
         $closing = app(YearEndClosingService::class);
         $labaTahunLalu = $closing->unclosedProfitBefore($companyId, $year);
-        $labaBerjalan  = $closing->profitStillInIncomeAccounts($companyId, $year, $month);
+        $labaBerjalan  = $closing->profitStillInIncomeAccounts($companyId, $year, $month, $asOf);
         $tahunBelumDitutup = $labaTahunLalu != 0.0 ? $closing->openYearsBefore($companyId, $year) : [];
         $totalEkuitas  = $totalEkuitasBase + $labaTahunLalu + $labaBerjalan;
 

@@ -10,7 +10,12 @@
         $netOperasi   = $kasMasukOperasi - $kasKeluarOperasi;
         $netInvestasi = $kasMasukInvestasi - $kasKeluarInvestasi;
         $netPendanaan = $kasMasukPendanaan - $kasKeluarPendanaan;
+        // Nominal yang bisa diklik → modal rincian transaksi (HasCashFlowDrilldown).
+        $klik = fn (array $args, string $text) => new \Illuminate\Support\HtmlString(
+            '<a href="#" class="cf-klik" title="Klik untuk melihat rincian transaksi" wire:click.prevent="mountAction(\'rincian\', '
+            . e(\Illuminate\Support\Js::from($args)) . ')">' . e($text) . '</a>');
     @endphp
+    <style>a.cf-klik { color: inherit; text-decoration: underline dotted; cursor: pointer; } a.cf-klik:hover { color: rgb(37 99 235); }</style>
 
     <div class="report-card">
         <div class="report-header">
@@ -31,11 +36,11 @@
                 </tr>
                 <tr>
                     <td style="padding-left:2rem;">Kas Masuk (Penerimaan)</td>
-                    <td class="text-right mono">{{ $fmt($kasMasukOperasi) }}</td>
+                    <td class="text-right mono">{{ $kasMasukOperasi == 0 ? $fmt(0) : $klik(['sumber' => 'psak', 'kategori' => 'operasi', 'arah' => 'in', 'judul' => 'Kas Masuk Operasi'], $fmt($kasMasukOperasi)) }}</td>
                 </tr>
                 <tr>
                     <td style="padding-left:2rem;">Kas Keluar (Pembayaran)</td>
-                    <td class="text-right mono negative">({{ $fmt($kasKeluarOperasi) }})</td>
+                    <td class="text-right mono negative">({{ $kasKeluarOperasi == 0 ? $fmt(0) : $klik(['sumber' => 'psak', 'kategori' => 'operasi', 'arah' => 'out', 'judul' => 'Kas Keluar Operasi'], $fmt($kasKeluarOperasi)) }})</td>
                 </tr>
                 <tr class="report-row-subtotal">
                     <td style="padding-left:2rem;">Kas Bersih Operasi</td>
@@ -48,11 +53,11 @@
                 </tr>
                 <tr>
                     <td style="padding-left:2rem;">Kas Masuk</td>
-                    <td class="text-right mono">{{ $fmt($kasMasukInvestasi) }}</td>
+                    <td class="text-right mono">{{ $kasMasukInvestasi == 0 ? $fmt(0) : $klik(['sumber' => 'psak', 'kategori' => 'investasi', 'arah' => 'in', 'judul' => 'Kas Masuk Investasi'], $fmt($kasMasukInvestasi)) }}</td>
                 </tr>
                 <tr>
                     <td style="padding-left:2rem;">Kas Keluar (pembelian aset)</td>
-                    <td class="text-right mono negative">({{ $fmt($kasKeluarInvestasi) }})</td>
+                    <td class="text-right mono negative">({{ $kasKeluarInvestasi == 0 ? $fmt(0) : $klik(['sumber' => 'psak', 'kategori' => 'investasi', 'arah' => 'out', 'judul' => 'Kas Keluar Investasi'], $fmt($kasKeluarInvestasi)) }})</td>
                 </tr>
                 <tr class="report-row-subtotal">
                     <td style="padding-left:2rem;">Kas Bersih Investasi</td>
@@ -65,11 +70,11 @@
                 </tr>
                 <tr>
                     <td style="padding-left:2rem;">Kas Masuk (utang / modal)</td>
-                    <td class="text-right mono">{{ $fmt($kasMasukPendanaan) }}</td>
+                    <td class="text-right mono">{{ $kasMasukPendanaan == 0 ? $fmt(0) : $klik(['sumber' => 'psak', 'kategori' => 'pendanaan', 'arah' => 'in', 'judul' => 'Kas Masuk Pendanaan'], $fmt($kasMasukPendanaan)) }}</td>
                 </tr>
                 <tr>
                     <td style="padding-left:2rem;">Kas Keluar (bayar utang / prive)</td>
-                    <td class="text-right mono negative">({{ $fmt($kasKeluarPendanaan) }})</td>
+                    <td class="text-right mono negative">({{ $kasKeluarPendanaan == 0 ? $fmt(0) : $klik(['sumber' => 'psak', 'kategori' => 'pendanaan', 'arah' => 'out', 'judul' => 'Kas Keluar Pendanaan'], $fmt($kasKeluarPendanaan)) }})</td>
                 </tr>
                 <tr class="report-row-subtotal">
                     <td style="padding-left:2rem;">Kas Bersih Pendanaan</td>
@@ -90,7 +95,7 @@
 
         <div style="padding:1rem 1.5rem;">
             <div class="report-note">
-                💡 Saldo Kas Akhir di atas harus sama dengan saldo akun 111100 (Kas dan Bank) + 111110 (Kas Kecil) di Laporan Neraca.
+                💡 Klik nominal kas masuk / keluar untuk melihat daftar transaksinya. Saldo Kas Akhir di atas harus sama dengan saldo akun 111100 (Kas dan Bank) + 111110 (Kas Kecil) di Laporan Neraca.
             </div>
         </div>
     </div>

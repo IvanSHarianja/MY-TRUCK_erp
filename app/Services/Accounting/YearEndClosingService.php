@@ -167,7 +167,7 @@ class YearEndClosingService
      * Berbeda dengan Laporan L/R: jurnal penutup IKUT dihitung, jadi setelah
      * tutup buku nilainya 0 (sudah di Laba Ditahan) dan tidak terhitung dua kali.
      */
-    public function profitStillInIncomeAccounts(int $companyId, int $year, ?int $month = null): float
+    public function profitStillInIncomeAccounts(int $companyId, int $year, ?int $month = null, ?\Carbon\CarbonInterface $until = null): float
     {
         return round((float) DB::table('journal_entry_lines as jl')
             ->join('journal_entries as je', 'je.id', '=', 'jl.journal_entry_id')
@@ -177,6 +177,8 @@ class YearEndClosingService
             ->where('je.document_type', '!=', 'pembalik')
             ->where('je.period_year', $year)
             ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month))
+            // Neraca per tanggal: s.d. tanggal itu saja.
+            ->when($until !== null, fn ($q) => $q->where('je.entry_date', '<', $until->copy()->addDay()->toDateString()))
             ->whereIn('a.category', ['pendapatan', 'beban'])
             ->selectRaw('COALESCE(SUM(jl.kredit), 0) - COALESCE(SUM(jl.debit), 0) AS net')
             ->value('net'), 2);

@@ -74,6 +74,14 @@ class JournalEntryObserver
                 ]);
             }
 
+            // Jurnal perolehan aset (AST-): ubah / hapus lewat menu Armada & Alat Berat.
+            if ($entry->sourceIs(\App\Models\Asset::class) && ! \App\Services\Accounting\AssetLedgerService::$voiding) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => 'Jurnal ini perolehan / saldo awal aset tetap. Ubah data atau cara perolehannya di menu '
+                        . 'Armada & Alat Berat supaya Neraca tetap sama dengan daftar aset.',
+                ]);
+            }
+
             // Jurnal pencairan kasbon (KSB-): batalkan dari menu Kasbon Karyawan.
             if ($entry->sourceIs(\App\Models\EmployeeAdvanceEntry::class) && ! \App\Services\Accounting\EmployeeAdvanceService::$voiding) {
                 throw \Illuminate\Validation\ValidationException::withMessages([

@@ -170,14 +170,14 @@ class OwnerApprovalFinanceTest extends TestCase
         $this->assertSame('pending', $add->status);
         $this->assertSame('PR26-0007-ADD01', $add->addendum_number);
         $this->assertNull($add->invoice_id);
-        $this->assertEquals(0, $this->balanceByCode('111200'));
+        $this->assertFalse(\App\Models\Account::where('company_id', $this->company->id)->where('code', '111200-BONG')->exists(), 'belum ada piutang sebelum disetujui');
 
         $add = $svc->approve($add, $this->owner);
         $invoice = Invoice::find($add->invoice_id);
         $this->assertSame('approved', $add->status);
         $this->assertSame('terbit', $invoice->status);
         $this->assertSame('BONG', $invoice->businessUnit?->code);
-        $this->assertEquals(12_500_000, $this->balanceByCode('111200'));
+        $this->assertEquals(12_500_000, $this->balanceByCode('111200-BONG'), 'piutang per lini Borongan');
         $this->assertEquals(112_500_000, $project->fresh()->nilaiKontrakTotal());
 
         $margin = app(ProjectMarginService::class)->report($this->company->id);

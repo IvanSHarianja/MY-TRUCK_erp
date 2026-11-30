@@ -110,7 +110,7 @@ class StandardVsActualCostTest extends TestCase
         $this->assertEquals(800_000, $r['legacy']['total']);
 
         Livewire::test(StandardVsActualCost::class)
-            ->set('data.year', 2026)->set('data.month', 10)
+            ->set('dari', '2026-10-01')->set('sampai', '2026-10-31')
             ->assertSee('DT-01')
             ->assertSee('jurnal biaya standar lama')
             ->assertSee('belum ditandai unit');

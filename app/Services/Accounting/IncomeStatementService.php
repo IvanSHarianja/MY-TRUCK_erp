@@ -30,15 +30,20 @@ class IncomeStatementService
         int $year,
         ?int $month = null,
         ?int $businessUnitId = null,
+        ?int $fromMonth = null,
+        ?\App\Support\DateRange $range = null,
     ): array {
         // BUG-16: laporan L/R HARUS pakai scope 'period' (hanya tahun $year),
         // bukan 'cumulative' (yang mencakup tahun-tahun sebelumnya).
         // Kalau pakai cumulative: pendapatan 2025 + 2026 + 2027 akan dijumlah
         // saat buka laporan 2027 → laba bersih overstate.
+        // $fromMonth: awal rentang (null/1 = sejak Januari). Mis. 3..3 = Maret saja.
         $balances = $this->trialBalance->getBalances(
             $companyId, $year, $month, $businessUnitId,
             includeZero: false,
             scopeMode: 'period',
+            fromMonth: $fromMonth,
+            range: $range,
         );
 
         // `nilai` bertanda sesuai sifat seksi: pendapatan = kredit − debit,

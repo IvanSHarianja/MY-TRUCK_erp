@@ -63,6 +63,7 @@ enum AccountRole: string
     case EquityPrive             = 'equity_prive';            // 331200
     case EquityLabaDitahan       = 'equity_laba_ditahan';     // 331300
     case EquityLabaBerjalan      = 'equity_laba_berjalan';    // 331400
+    case EquitySaldoAwal         = 'equity_saldo_awal';       // 331500 lawan saldo awal aset/hutang lama
 
     // === PENDAPATAN ===
     case RevenueRent             = 'revenue_rent';            // 441100 Sewa Alat
@@ -137,6 +138,7 @@ enum AccountRole: string
             self::EquityPrive          => 'Prive / Pengambilan Modal',
             self::EquityLabaDitahan    => 'Laba Ditahan',
             self::EquityLabaBerjalan   => 'Laba Tahun Berjalan',
+            self::EquitySaldoAwal      => 'Ekuitas Saldo Awal',
             self::RevenueRent          => 'Pendapatan Sewa Alat Berat (RENT)',
             self::RevenueRentOperator  => 'Pendapatan Sewa Include Operator',
             self::RevenueArmd          => 'Pendapatan Ritase Dump Truck (ARMD)',
@@ -191,7 +193,7 @@ enum AccountRole: string
             ], true) => '4. Kewajiban Panjang',
 
             in_array($this, [
-                self::EquityModal, self::EquityPrive, self::EquityLabaDitahan, self::EquityLabaBerjalan,
+                self::EquityModal, self::EquityPrive, self::EquityLabaDitahan, self::EquityLabaBerjalan, self::EquitySaldoAwal,
             ], true) => '5. Ekuitas',
 
             in_array($this, [
@@ -266,6 +268,7 @@ enum AccountRole: string
             '331200' => self::EquityPrive->value,
             '331300' => self::EquityLabaDitahan->value,
             '331400' => self::EquityLabaBerjalan->value,
+            '331500' => self::EquitySaldoAwal->value,
             // Pendapatan
             '441100' => self::RevenueRent->value,
             '441110' => self::RevenueRentOperator->value,
@@ -342,7 +345,8 @@ enum AccountRole: string
 
             // Ekuitas (semua ekuitas pakai sub_category 'ekuitas')
             self::EquityModal, self::EquityPrive,
-            self::EquityLabaDitahan, self::EquityLabaBerjalan => 'ekuitas',
+            self::EquityLabaDitahan, self::EquityLabaBerjalan,
+            self::EquitySaldoAwal                             => 'ekuitas',
 
             // Pendapatan usaha (semua lini bisnis operasional)
             self::RevenueRent, self::RevenueRentOperator,
@@ -422,7 +426,7 @@ enum AccountRole: string
             self::PrepaidFixedAsset                           => 'investasi',
 
             // Pendanaan — modal, prive, utang panjang, angsuran leasing
-            self::EquityModal, self::EquityPrive,
+            self::EquityModal, self::EquityPrive, self::EquitySaldoAwal,
             self::PayableLeasing, self::PayableBank,
             self::PayablePemegangSaham, self::PayableLainPanjang,
             self::PayableLeasingPendek                        => 'pendanaan',
@@ -540,6 +544,8 @@ enum AccountRole: string
             'retained earnings'             => self::EquityLabaDitahan,
             'laba tahun berjalan'           => self::EquityLabaBerjalan,
             'laba berjalan'                 => self::EquityLabaBerjalan,
+            'ekuitas saldo awal'            => self::EquitySaldoAwal,
+            'opening balance equity'        => self::EquitySaldoAwal,
             'modal'                         => self::EquityModal, // fallback modal
 
             // === Pendapatan — 'pendapatan sewa alat berat' harus lebih panjang dari 'alat berat' agar menang ===

@@ -125,6 +125,7 @@ class GeneralLedgerService
                 'code'           => $acc->code,
                 'name'           => $acc->name,
                 'normal_balance' => $acc->normal_balance,
+                'parent_code'    => $acc->parent_code,
                 'opening'        => $open,
                 'debit'          => $debit,
                 'kredit'         => $kred,
@@ -135,10 +136,109 @@ class GeneralLedgerService
 
         return [
             'accounts'   => $result,
+            'tree'       => $this->tree($companyId, $result, $opening, $movement),
             'line_count' => $lineCount,
             'totals'     => ['debit' => round($grandDebit, 2), 'kredit' => round($grandKredit, 2)],
             'truncated'  => $truncated,
         ];
+    }
+
+    /**
+     * Ringkasan BERTINGKAT (masukan 2026-11-28): akun induk tampil sebagai judul
+     * kelompok dengan total gabungan seluruh sub-akunnya, lalu sub-akun di bawahnya
+     * (menjorok sesuai kedalaman). Akun induk yang punya jurnal langsung (data
+     * lama) tampil juga sebagai baris akun di dalam kelompoknya sendiri.
+     *
+     * Total kelompok = Σ (debit − kredit) sub-akun, dinyatakan menurut saldo normal
+     * akun induk (mis. Aset Tetap dikurangi Akumulasi Penyusutan).
+     *
+     * @param  list<array<string, mixed>>  $result
+     * @return list<array{type: string, depth: int, id: ?int, code: string, name: string,
+     *   opening: float, debit: float, kredit: float, closing: float, children: int}>
+     */
+    private function tree(int $companyId, array $result, Collection $opening, Collection $movement): array
+    {
+        if ($result === []) {
+            return [];
+        }
+
+        $all    = Account::withoutGlobalScopes()->where('company_id', $companyId)->get(['id', 'code', 'name', 'parent_code', 'normal_balance'])->keyBy('code');
+        $inData = collect($result)->keyBy('code');
+
+        // Mutasi mentah (D − K) per akun ber-data, lalu dijumlahkan ke semua leluhurnya.
+        $agg = [];        // code → [open, debit, kredit, n]
+        $childrenOf = []; // parent code → [child codes]
+        foreach ($result as $row) {
+            $raw = [
+                (float) ($opening[$row['id']] ?? 0),
+                (float) ($movement->get($row['id'])->debit ?? 0),
+                (float) ($movement->get($row['id'])->kredit ?? 0),
+            ];
+            $code = $row['code'];
+            $seen = [];
+            while (($parent = $all->get($code)?->parent_code) && $all->has($parent) && ! isset($seen[$parent])) {
+                $seen[$parent] = true;
+                $childrenOf[$parent][$code] = true;
+                $agg[$parent] ??= [0.0, 0.0, 0.0, 0];
+                $agg[$parent][0] += $raw[0];
+                $agg[$parent][1] += $raw[1];
+                $agg[$parent][2] += $raw[2];
+                $agg[$parent][3]++;
+                $code = $parent;
+            }
+        }
+
+        $nodes = array_unique(array_merge(array_keys($agg), $inData->keys()->all()));
+        $roots = array_values(array_filter($nodes, function ($code) use ($all, $agg) {
+            $parent = $all->get($code)?->parent_code;
+
+            return ! $parent || ! isset($agg[$parent]);
+        }));
+        sort($roots, SORT_STRING);
+
+        $rows = [];
+        $walk = function (string $code, int $depth) use (&$walk, &$rows, $all, $agg, $inData, $childrenOf) {
+            $acc = $all->get($code);
+            if (isset($agg[$code])) {
+                $sign = ($acc?->normal_balance === 'kredit') ? -1 : 1;
+                // Jurnal langsung di akun induk (data lama) ikut di total kelompok.
+                $self = $inData->get($code);
+                // Akun induk tanpa jurnal langsung tidak ditampilkan sebagai baris sendiri.
+                if ($self && abs($self['opening']) < 0.005 && abs($self['debit']) < 0.005 && abs($self['kredit']) < 0.005) {
+                    $self = null;
+                }
+                [$o, $d, $k, $n] = $agg[$code];
+                if ($self) {
+                    $selfSign = $self['normal_balance'] === 'kredit' ? -1 : 1;
+                    $o += $selfSign * $self['opening'];
+                    $d += $self['debit'];
+                    $k += $self['kredit'];
+                }
+                $rows[] = [
+                    'type' => 'group', 'depth' => $depth, 'id' => $acc?->id, 'code' => $code, 'name' => (string) $acc?->name,
+                    'opening' => round($sign * $o, 2), 'debit' => round($d, 2), 'kredit' => round($k, 2),
+                    'closing' => round($sign * ($o + $d - $k), 2), 'children' => $n,
+                ];
+                if ($self) {
+                    $rows[] = ['type' => 'account', 'depth' => $depth + 1, 'children' => 0] + array_intersect_key($self, array_flip(['id', 'code', 'name', 'opening', 'debit', 'kredit', 'closing']));
+                }
+                $kids = array_keys($childrenOf[$code] ?? []);
+                sort($kids, SORT_STRING);
+                foreach ($kids as $kid) {
+                    $walk($kid, $depth + 1);
+                }
+
+                return;
+            }
+            if ($self = $inData->get($code)) {
+                $rows[] = ['type' => 'account', 'depth' => $depth, 'children' => 0] + array_intersect_key($self, array_flip(['id', 'code', 'name', 'opening', 'debit', 'kredit', 'closing']));
+            }
+        };
+        foreach ($roots as $root) {
+            $walk($root, 0);
+        }
+
+        return $rows;
     }
 
     /**
@@ -172,7 +272,7 @@ class GeneralLedgerService
             $q->whereIn('id', Account::descendantIds($acc->code, $companyId, includeSelf: true));
         }
 
-        return $q->orderBy('code')->get(['id', 'code', 'name', 'normal_balance']);
+        return $q->orderBy('code')->get(['id', 'code', 'name', 'normal_balance', 'parent_code']);
     }
 
     private function baseQuery(int $companyId, array $accountIds): Builder

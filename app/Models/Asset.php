@@ -29,6 +29,10 @@ class Asset extends Model
         'salvage_value',
         'akumulasi_awal',
         'akumulasi_awal_per',
+        'perolehan',
+        'perolehan_account_id',
+        'perolehan_dp',
+        'perolehan_dp_account_id',
         'account_id',
         'default_business_unit_id',
         'status',
@@ -48,6 +52,7 @@ class Asset extends Model
             'salvage_value'       => 'integer',
             'akumulasi_awal'      => 'integer',
             'akumulasi_awal_per'  => 'date',
+            'perolehan_dp'        => 'integer',
             'useful_life_months'  => 'integer',
             'depreciation_method' => DepreciationMethod::class,
             'useful_life_hours'   => 'decimal:2',
@@ -97,6 +102,23 @@ class Asset extends Model
             }
         });
 
+        // Jurnal perolehan (Neraca: Aset Tetap) — AssetLedgerService. Isian dicek
+        // SEBELUM disimpan supaya aset tidak tersimpan tanpa jurnalnya.
+        static::saving(function (Asset $asset) {
+            if ($asset->perolehan && (float) $asset->purchase_price > 0
+                && (! $asset->exists || $asset->isDirty(\App\Services\Accounting\AssetLedgerService::LEDGER_FIELDS))) {
+                app(\App\Services\Accounting\AssetLedgerService::class)->plan($asset);
+            }
+        });
+        static::saved(function (Asset $asset) {
+            if ($asset->wasRecentlyCreated || $asset->wasChanged(\App\Services\Accounting\AssetLedgerService::LEDGER_FIELDS)) {
+                app(\App\Services\Accounting\AssetLedgerService::class)->sync($asset);
+            }
+        });
+        static::deleting(function (Asset $asset) {
+            app(\App\Services\Accounting\AssetLedgerService::class)->remove($asset);
+        });
+
         static::updating(function (Asset $asset) {
             $asset->notes =\App\Services\Import\AssetImportService::resolveIncompleteNote(
                 $asset->notes,
@@ -124,6 +146,11 @@ class Asset extends Model
                 ),
             ]);
         });
+    }
+
+    public function perolehanJournal(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'perolehan_journal_id');
     }
 
     public function account(): BelongsTo

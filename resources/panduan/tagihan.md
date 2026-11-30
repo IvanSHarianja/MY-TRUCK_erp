@@ -7,6 +7,8 @@ Semua invoice ke klien dan pembayarannya dikelola di **Tagihan & Piutang**.
 
 Saat terbit, sistem mencatat piutang dan pendapatan, lalu mengirim email ke klien bila email klien terisi.
 
+**Piutang per lini bisnis.** Piutang dicatat ke akun **Piutang Usaha — {lini}** (kode 111200-RENT, 111200-ARMD, 111200-BONG, …), dibuat otomatis saat invoice pertama lini itu terbit. Neraca dan Buku Besar menampilkan piutang per lini. Pembayaran mengurangi akun piutang yang sama dengan invoicenya. Invoice yang terbit sebelum aturan ini tetap di akun Piutang Usaha lama sampai lunas. Bagian mobilisasi pada invoice rental (pendapatan Armada) tetap menjadi piutang lini invoicenya karena dibayar bersama tagihan sewa.
+
 **Jatuh tempo** = tanggal invoice + **Termin Bayar** klien (diatur di data Klien, default 30 hari). Pada invoice manual, jatuh tempo terisi otomatis saat klien dipilih dan tetap bisa diubah.
 
 ### Terima pembayaran

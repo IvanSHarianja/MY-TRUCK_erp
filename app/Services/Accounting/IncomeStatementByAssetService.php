@@ -25,7 +25,7 @@ class IncomeStatementByAssetService
      *     totals: array<string, float>,
      * }
      */
-    public function getReport(int $companyId, int $year, ?int $month = null): array
+    public function getReport(int $companyId, int $year, ?int $month = null, ?int $fromMonth = null, ?\App\Support\DateRange $range = null): array
     {
         // Ambil semua aset (aktif + maintenance + non_aktif) supaya user
         // bisa lihat aset yang di-retire tapi masih ada residu jurnal.
@@ -42,8 +42,9 @@ class IncomeStatementByAssetService
             ->where('je.status', 'posted')
             ->whereNotIn('je.document_type', ['pembalik', 'penutup'])   // penutup: lihat TrialBalanceService
             // BUG-16: L/R per aset hanya periode berjalan, bukan kumulatif
-            ->where('je.period_year', $year)
-            ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month))
+            ->when($range !== null, fn ($q) => $range->whereBetween($q), fn ($q) => $q->where('je.period_year', $year)
+                ->when($month !== null, fn ($q) => $q->where('je.period_month', '<=', $month))
+                ->when($fromMonth !== null && $fromMonth > 1, fn ($q) => $q->where('je.period_month', '>=', $fromMonth)))
             ->whereNotNull('jl.asset_id')
             ->selectRaw("
                 jl.asset_id,
@@ -95,7 +96,7 @@ class IncomeStatementByAssetService
 
         // Rekonsiliasi ke Laba Rugi perusahaan: transaksi yang tidak ditandai unit
         // (beban kantor, gaji staf, pendapatan tanpa unit, dll).
-        $is = app(IncomeStatementService::class)->getReport($companyId, $year, $month);
+        $is = app(IncomeStatementService::class)->getReport($companyId, $year, $month, null, $fromMonth, $range);
         $isRevenue = (float) $is['totalPendapatan'] + (float) $is['totalPendapatanLain'];
         $isHpp     = (float) $is['totalHpp'];
         $isBeban   = (float) $is['totalBebanOp'] + (float) $is['totalBebanLain'] + (float) $is['totalBebanPajak'];

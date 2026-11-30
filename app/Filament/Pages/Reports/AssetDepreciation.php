@@ -26,6 +26,7 @@ class AssetDepreciation extends Page implements HasForms
 {
     use InteractsWithForms;
     use RequiresReportPermission;
+    use \App\Filament\Pages\Reports\Concerns\HasReportDateRange;
 
     protected string $view = 'filament.pages.reports.asset-depreciation';
 
@@ -49,10 +50,10 @@ class AssetDepreciation extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->year  = (int) now()->year;
-        $this->month = (int) now()->month;
+        $this->initDateRange();
 
         $this->form->fill([
+            ...$this->dateRangeState(),
             'year'             => $this->year,
             'month'            => $this->month,
             'type_filter'      => null,
@@ -71,6 +72,7 @@ class AssetDepreciation extends Page implements HasForms
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('gray')
                 ->url(fn () => route('pdf.asset-depreciation', [
+                    ...$this->rangeQuery(),
                     'tenant'           => $tenant->slug,
                     'year'             => $this->year,
                     'month'            => $this->month,
@@ -91,26 +93,7 @@ class AssetDepreciation extends Page implements HasForms
             ->statePath('data')
             ->columns(5)
             ->components([
-                Select::make('year')
-                    ->label('Tahun')
-                    ->options(collect(range(2020, (int) now()->year + 1))
-                        ->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                    ->default(now()->year)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->year = (int) $state),
-
-                Select::make('month')
-                    ->label('Sampai Bulan')
-                    ->options([
-                        1  => 'Januari',  2  => 'Februari', 3  => 'Maret',    4  => 'April',
-                        5  => 'Mei',      6  => 'Juni',     7  => 'Juli',     8  => 'Agustus',
-                        9  => 'September',10 => 'Oktober',  11 => 'November', 12 => 'Desember',
-                    ])
-                    ->default((int) now()->month)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->month = (int) $state),
+                ...$this->dateRangeFields(asOf: true),
 
                 Select::make('type_filter')
                     ->label('Jenis Aset')
@@ -172,6 +155,7 @@ class AssetDepreciation extends Page implements HasForms
                 'business_unit_id' => $this->businessUnitId,
                 'method'           => $this->methodFilter,
             ],
+            $this->range()->to,
         );
 
         return array_merge($report, [

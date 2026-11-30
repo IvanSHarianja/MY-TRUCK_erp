@@ -120,13 +120,23 @@ class DebtService
                 : $this->schedule($pokok, $bunga, $tenor, $tempo, $bungaNominal);
         }
 
+        // Asal hutang (audit 2026-11-28): dana masuk rekening (Dr Kas), hutang lama
+        // sebelum MY-TRUCK (Dr Ekuitas Saldo Awal), atau sudah dijurnal di tempat lain
+        // (pembelian aset/material kredit, transaksi beban) → tanpa jurnal baru.
+        $asal = (string) ($data['asal'] ?? (! empty($data['disbursement_account_id']) ? 'rekening' : 'tercatat'));
+        if (! array_key_exists($asal, Debt::ASAL)) {
+            throw ValidationException::withMessages(['asal' => 'Pilih asal hutang.']);
+        }
         $cash = null;
-        if (! empty($data['disbursement_account_id'])) {
+        if ($asal === 'rekening') {
+            if (empty($data['disbursement_account_id'])) {
+                throw ValidationException::withMessages(['disbursement_account_id' => 'Pilih rekening tempat dana pinjaman diterima.']);
+            }
             $cash = $this->cashAccount($company, (int) $data['disbursement_account_id'], 'disbursement_account_id');
             $this->journals->assertPeriodOpen($company, $mulai->year, $mulai->month);
         }
 
-        return DB::transaction(function () use ($company, $user, $data, $jenis, $kreditur, $payable, $pokok, $tenor, $bunga, $mode, $bungaNominal, $rows, $mulai, $tempo, $cash) {
+        return DB::transaction(function () use ($company, $user, $data, $jenis, $kreditur, $payable, $pokok, $tenor, $bunga, $mode, $bungaNominal, $rows, $mulai, $tempo, $cash, $asal) {
             $debt = DocumentSequence::createWithRetry(fn () => Debt::create([
                 'company_id'          => $company->id,
                 'debt_number'         => $this->nextNumber($company, $mulai),
@@ -143,6 +153,7 @@ class DebtService
                 'tanggal_mulai'       => $mulai->toDateString(),
                 'jatuh_tempo_pertama' => $tempo->toDateString(),
                 'status'              => 'aktif',
+                'asal'                => $asal,
                 'source_type'         => $data['source_type'] ?? null,
                 'source_id'           => $data['source_id'] ?? null,
                 'notes'               => $data['notes'] ?? null,
@@ -160,9 +171,55 @@ class DebtService
                         ['account_id' => $payable->id, 'description' => "Hutang {$debt->debt_number}", 'debit' => 0, 'kredit' => $pokok],
                     ], $data['bukti_tf_path'] ?? null);
                 $debt->update(['disbursement_journal_id' => $journal->id]);
+            } elseif ($asal === 'saldo_awal') {
+                $this->postOpening($debt, $company, $user->id);
             }
 
             return $debt->refresh();
+        });
+    }
+
+    /**
+     * Hutang lama (sebelum MY-TRUCK) → Neraca: Dr Ekuitas Saldo Awal / Cr Akun Hutang
+     * sebesar POKOK hutang. Cicilan yang sudah dibayar lewat MY-TRUCK (Dr Utang)
+     * mengurangi saldo itu, jadi saldo akun hutang = sisa pokok.
+     */
+    private function postOpening(Debt $debt, Company $company, int $userId): JournalEntry
+    {
+        $opening = app(OpeningBalanceService::class);
+        $equity = $opening->equityAccount($company->id);
+        $date = $opening->date($company, $debt->tanggal_mulai, $debt->created_at);
+        $journal = $this->post($company, $date, $debt->debt_number, 'saldo_awal', $debt,
+            "Saldo awal hutang {$debt->debt_number} — {$debt->kreditur}", $userId, [
+                ['account_id' => $equity->id, 'description' => "Saldo awal hutang {$debt->kreditur}", 'debit' => (float) $debt->pokok, 'kredit' => 0],
+                ['account_id' => $debt->payable_account_id, 'description' => "Hutang {$debt->debt_number} (saldo awal)", 'debit' => 0, 'kredit' => (float) $debt->pokok],
+            ]);
+        $debt->update(['disbursement_journal_id' => $journal->id, 'asal' => 'saldo_awal']);
+
+        return $journal;
+    }
+
+    /** Hutang tercatat tanpa jurnal (data sebelum audit 2026-11-28) yang bisa dicatat sebagai saldo awal. */
+    public function canRecordOpening(Debt $debt): bool
+    {
+        if ($debt->source_type || in_array($debt->asal, ['rekening', 'saldo_awal'], true)) {
+            return false;
+        }
+        $j = $debt->disbursement_journal_id ? $debt->disbursementJournal : null;
+
+        return ! ($j && $j->isPosted());
+    }
+
+    /** Tombol "Catat ke Neraca (saldo awal)" untuk hutang lama tanpa jurnal. */
+    public function recordOpening(Debt $debt, User $user): JournalEntry
+    {
+        return DB::transaction(function () use ($debt, $user) {
+            $locked = Debt::withoutGlobalScopes()->lockForUpdate()->findOrFail($debt->id);
+            if (! $this->canRecordOpening($locked)) {
+                throw ValidationException::withMessages(['asal' => "Hutang {$locked->debt_number} sudah tercatat di Buku Besar / berasal dari transaksi lain."]);
+            }
+
+            return $this->postOpening($locked, Company::withoutGlobalScopes()->findOrFail($locked->company_id), $user->id);
         });
     }
 

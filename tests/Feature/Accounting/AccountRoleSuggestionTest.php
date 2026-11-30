@@ -71,11 +71,12 @@ class AccountRoleSuggestionTest extends TestCase
         $this->assertArrayNotHasKey('revenue_rent', $roles);
     }
 
-    public function test_applicable_ekuitas_hanya_4_role(): void
+    public function test_applicable_ekuitas_hanya_5_role(): void
     {
         $roles = AccountRole::applicableRolesForCategory('ekuitas');
 
-        $this->assertCount(4, $roles);
+        $this->assertCount(5, $roles);
+        $this->assertArrayHasKey('equity_saldo_awal', $roles);
         $this->assertArrayHasKey('equity_modal', $roles);
         $this->assertArrayHasKey('equity_prive', $roles);
         $this->assertArrayHasKey('equity_laba_ditahan', $roles);

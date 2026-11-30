@@ -14,6 +14,12 @@ Kelompok ditentukan dari kolom **Arus Kas** pada akun lawan transaksi di Daftar 
 
 Format operasional mengikuti layout Excel LAK: penerimaan per lini bisnis dan pengeluaran per pos biaya (BBM, supir, sparepart, dll). Baris LAK dipetakan berdasarkan **Peran (Role)** akun lawan.
 
+### Melihat rincian sebuah angka
+
+Angka kas masuk/keluar (format PSAK) dan setiap baris, subtotal, serta total di format LAK bergaris titik-titik: **klik angkanya** untuk membuka daftar transaksi pembentuknya. Daftar ini berisi tanggal, No. Jurnal (klik untuk membuka jurnalnya), No. Bukti, keterangan, akun lawan, dan nominal. Totalnya selalu sama dengan angka yang diklik.
+
+Satu jurnal kas dengan beberapa akun lawan dibagi sebanding nominal tiap akun lawan. Contoh: bayar cicilan Rp 4.500.000 (pokok 4 jt + bunga 500 rb) tampil dua baris, yaitu pokok di Pendanaan dan bunga di Operasi. Pindah dana antar rekening tidak muncul karena bukan arus kas.
+
 ### Posisi Kas per Rekening
 
 Ada di bawah kedua format. Untuk setiap rekening kas/bank ditampilkan saldo awal, kas masuk, kas keluar, **transfer masuk/keluar**, dan saldo akhir.

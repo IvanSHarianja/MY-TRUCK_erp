@@ -34,10 +34,10 @@ class AssetCostPerUnitService
     /**
      * @param  array{type?: ?string, business_unit_id?: ?int, only_losing?: bool}  $filters
      */
-    public function getReport(int $companyId, int $year, int $month, array $filters = []): array
+    public function getReport(int $companyId, int $year, int $month, array $filters = [], ?\App\Support\DateRange $range = null): array
     {
-        $periodStart = Carbon::create($year, $month, 1)->startOfMonth();
-        $periodEnd   = $periodStart->copy()->endOfMonth();
+        $periodStart = $range ? $range->from->copy() : Carbon::create($year, $month, 1)->startOfMonth();
+        $periodEnd   = $range ? $range->to->copy()->endOfDay() : $periodStart->copy()->endOfMonth();
 
         // 1. Aset (dengan filter)
         $assetsQuery = Asset::withoutGlobalScopes()
@@ -74,8 +74,8 @@ class AssetCostPerUnitService
             ->join('accounts as a', 'a.id', '=', 'jl.account_id')
             ->where('je.company_id', $companyId)
             ->where('je.status', 'posted')
-            ->where('je.period_year', $year)
-            ->where('je.period_month', $month)
+            ->when($range !== null, fn ($q) => $range->whereBetween($q),
+                fn ($q) => $q->where('je.period_year', $year)->where('je.period_month', $month))
             ->whereNotNull('jl.asset_id')
             ->selectRaw("
                 jl.asset_id,
@@ -197,7 +197,7 @@ class AssetCostPerUnitService
         });
 
         return [
-            'period_label' => $this->periodLabel($year, $month),
+            'period_label' => $range ? $range->label() : $this->periodLabel($year, $month),
             'period_start' => $periodStart->toDateString(),
             'period_end'   => $periodEnd->toDateString(),
             'rows'         => $rows,

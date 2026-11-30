@@ -18,6 +18,7 @@ class EquityStatement extends Page implements HasForms
 {
     use InteractsWithForms;
     use RequiresReportPermission;
+    use \App\Filament\Pages\Reports\Concerns\HasReportDateRange;
 
     protected string $view = 'filament.pages.reports.equity-statement';
 
@@ -40,6 +41,7 @@ class EquityStatement extends Page implements HasForms
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('gray')
                 ->url(fn () => route('pdf.equity-statement', [
+                    ...$this->rangeQuery(),
                     'tenant' => $tenant->slug,
                     'year'   => $this->year,
                     'month'  => $this->month,
@@ -57,11 +59,11 @@ class EquityStatement extends Page implements HasForms
 
     public function mount(): void
     {
+        $this->initDateRange();
         $tenant      = Filament::getTenant();
-        $this->year  = $tenant?->fiscal_year ?? now()->year;
-        $this->month = (int) now()->month;
 
         $this->form->fill([
+            ...$this->dateRangeState(),
             'year'  => $this->year,
             'month' => $this->month,
         ]);
@@ -73,36 +75,17 @@ class EquityStatement extends Page implements HasForms
             ->statePath('data')
             ->columns(2)
             ->components([
-                Select::make('year')
-                    ->label('Tahun')
-                    ->options(collect(range(2020, (int) now()->year + 1))
-                        ->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                    ->default(now()->year)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->year = (int) $state),
-
-                Select::make('month')
-                    ->label('Sampai Bulan')
-                    ->options([
-                        null => 'Akhir Tahun',
-                        1    => 'Januari',  2 => 'Februari', 3 => 'Maret',     4 => 'April',
-                        5    => 'Mei',      6 => 'Juni',     7 => 'Juli',      8 => 'Agustus',
-                        9    => 'September',10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-                    ])
-                    ->default((int) now()->month)
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->month = $state ? (int) $state : null),
+                ...$this->dateRangeFields(),
             ]);
     }
 
     protected function getViewData(): array
     {
         $tenant = Filament::getTenant();
-        $report = app(EquityStatementService::class)->getReport($tenant->getKey(), $this->year, $this->month);
+        $report = app(EquityStatementService::class)->getReport($tenant->getKey(), $this->year, null, $this->range());
 
         // Mutasi dihitung sejak 1 Januari s.d. akhir bulan terpilih.
-        $periodLabel = \App\Support\ReportPeriod::range($this->year, $this->month);
+        $periodLabel = $this->range()->label();
 
         return array_merge($report, [
             'year'        => $this->year,

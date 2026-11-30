@@ -24,12 +24,16 @@
             <p class="muted gl-empty">Tidak ada saldo maupun transaksi pada periode ini.</p>
         </div>
     @else
-        {{-- Ringkasan per akun (selalu tampil bila lebih dari satu akun) --}}
-        @if (count($accounts) > 1)
+        {{-- Ringkasan BERTINGKAT: akun induk + total gabungan, sub-akun menjorok di bawahnya --}}
+        @php
+            $tree = $ledger['tree'] ?? [];
+            $groupNames = collect($tree)->where('type', 'group')->pluck('name', 'code');
+        @endphp
+        @if (count($tree) > 1)
             <div class="report-card">
                 <div class="report-header">
                     <div class="report-header-title">{{ $companyName }}</div>
-                    <div class="report-header-subtitle">Buku Besar &mdash; Ringkasan per Akun &mdash; {{ $period }}</div>
+                    <div class="report-header-subtitle">Buku Besar &mdash; Ringkasan per Akun (induk &amp; sub-akun) &mdash; {{ $period }}</div>
                 </div>
 
                 @if ($ledger['truncated'])
@@ -52,21 +56,33 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($accounts as $acc)
-                                <tr>
-                                    <td class="code">
-                                        @if (! $ledger['truncated'])
-                                            <a href="#gl-{{ $acc['id'] }}" class="gl-link">{{ $acc['code'] }}</a>
-                                        @else
-                                            {{ $acc['code'] }}
-                                        @endif
-                                    </td>
-                                    <td>{{ $acc['name'] }}</td>
-                                    <td class="text-right mono muted">{{ $saldo($acc['opening']) }}</td>
-                                    <td class="text-right mono">{{ $money($acc['debit']) }}</td>
-                                    <td class="text-right mono">{{ $money($acc['kredit']) }}</td>
-                                    <td class="text-right mono"><strong>{{ $saldo($acc['closing']) }}</strong></td>
-                                </tr>
+                            @foreach ($tree as $row)
+                                @php $pad = 'padding-left: ' . (0.5 + $row['depth'] * 1.25) . 'rem'; @endphp
+                                @if ($row['type'] === 'group')
+                                    <tr class="gl-row-group" style="background: rgba(148, 163, 184, 0.10)">
+                                        <td class="code" style="{{ $pad }}"><strong>{{ $row['code'] }}</strong></td>
+                                        <td><strong>{{ $row['name'] }}</strong> <span class="muted text-xs">({{ $row['children'] }} sub-akun &middot; total)</span></td>
+                                        <td class="text-right mono muted"><strong>{{ $saldo($row['opening']) }}</strong></td>
+                                        <td class="text-right mono"><strong>{{ $money($row['debit']) }}</strong></td>
+                                        <td class="text-right mono"><strong>{{ $money($row['kredit']) }}</strong></td>
+                                        <td class="text-right mono"><strong>{{ $saldo($row['closing']) }}</strong></td>
+                                    </tr>
+                                @else
+                                    <tr>
+                                        <td class="code" style="{{ $pad }}">
+                                            @if (! $ledger['truncated'])
+                                                <a href="#gl-{{ $row['id'] }}" class="gl-link">{{ $row['code'] }}</a>
+                                            @else
+                                                {{ $row['code'] }}
+                                            @endif
+                                        </td>
+                                        <td>{{ $row['name'] }}</td>
+                                        <td class="text-right mono muted">{{ $saldo($row['opening']) }}</td>
+                                        <td class="text-right mono">{{ $money($row['debit']) }}</td>
+                                        <td class="text-right mono">{{ $money($row['kredit']) }}</td>
+                                        <td class="text-right mono">{{ $saldo($row['closing']) }}</td>
+                                    </tr>
+                                @endif
                             @endforeach
                             <tr class="report-row-grand">
                                 <td colspan="3" class="text-right">TOTAL MUTASI</td>
@@ -77,6 +93,7 @@
                         </tbody>
                     </table>
                 </div>
+                <p class="muted text-xs gl-notice">Baris tebal = akun induk; angkanya total gabungan semua sub-akun di bawahnya (menurut saldo normal akun induk).</p>
             </div>
         @endif
 
@@ -87,6 +104,9 @@
                     <div class="report-header gl-account-header">
                         <div>
                             <div class="report-header-title">{{ $acc['code'] }} &middot; {{ $acc['name'] }}</div>
+                            @if (! empty($acc['parent_code']) && isset($groupNames[$acc['parent_code']]))
+                                <div class="report-header-subtitle">Induk: {{ $acc['parent_code'] }} &middot; {{ $groupNames[$acc['parent_code']] }}</div>
+                            @endif
                             <div class="report-header-subtitle">
                                 {{ $period }} &middot; saldo normal {{ $acc['normal_balance'] === 'kredit' ? 'Kredit' : 'Debit' }}
                             </div>

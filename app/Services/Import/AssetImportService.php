@@ -122,6 +122,9 @@ class AssetImportService
                     'purchase_price'           => $r['price'] ?? 0,
                     'salvage_value'            => 0,
                     'akumulasi_awal'           => $r['akumulasi_awal'],
+                    // Aset hasil impor = aset yang sudah dimiliki → jurnal saldo awal otomatis
+                    // (Neraca: Aset Tetap, Akumulasi, Ekuitas Saldo Awal).
+                    'perolehan'                => 'saldo_awal',
                     'depreciation_method'      => DepreciationMethod::StraightLine->value,
                     'useful_life_months'       => $r['life_months'],
                     'account_id'               => $this->assetAccount($companyId, $r['type'])?->id,

@@ -32,15 +32,15 @@ class CashPositionService
      *   total: array{saldo_awal: float, masuk: float, keluar: float, transfer_masuk: float, transfer_keluar: float, saldo_akhir: float}
      * }
      */
-    public function getReport(int $companyId, int $year, ?int $month = null): array
+    public function getReport(int $companyId, int $year, ?int $month = null, ?\App\Support\DateRange $range = null): array
     {
+        $range ??= \App\Support\DateRange::month($year, $month);
         $kasIds = Account::cashAccountIds($companyId);
         if (empty($kasIds)) {
             return ['rows' => [], 'total' => $this->emptyTotals()];
         }
 
         // Periode = bulan dipilih (atau setahun) — sama dengan CashFlowService.
-        [$startKey, $endKey] = CashFlowService::periodKeys($year, $month);
 
         // Saldo awal = posisi rekening sebelum periode + jurnal saldo_awal dalam periode.
         $saldoAwal = DB::table('journal_entry_lines as jl')
@@ -48,10 +48,9 @@ class CashPositionService
             ->where('je.company_id', $companyId)
             ->where('je.status', 'posted')
             ->where('je.document_type', '!=', 'pembalik')
-            ->where(function ($q) use ($startKey, $endKey) {
-                $q->whereRaw('(je.period_year * 100 + je.period_month) < ?', [$startKey])
-                  ->orWhere(fn ($q2) => $q2->where('je.document_type', 'saldo_awal')
-                      ->whereRaw('(je.period_year * 100 + je.period_month) <= ?', [$endKey]));
+            ->where(function ($q) use ($range) {
+                $range->whereBefore($q)
+                  ->orWhere(fn ($q2) => $range->whereUntil($q2->where('je.document_type', 'saldo_awal')));
             })
             ->whereIn('jl.account_id', $kasIds)
             ->groupBy('jl.account_id')
@@ -74,7 +73,8 @@ class CashPositionService
             ->where('je.status', 'posted')
             ->whereNotIn('je.document_type', ['saldo_awal', 'pembalik'])
             ->whereIn('jl.account_id', $kasIds)
-            ->whereRaw('(je.period_year * 100 + je.period_month) BETWEEN ? AND ?', [$startKey, $endKey])
+            ->where('je.entry_date', '>=', $range->fromDate())
+            ->where('je.entry_date', '<', $range->to->copy()->addDay()->toDateString())
             ->groupBy('jl.account_id')
             ->selectRaw('
                 jl.account_id,

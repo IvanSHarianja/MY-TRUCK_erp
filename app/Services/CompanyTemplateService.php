@@ -136,6 +136,8 @@ class CompanyTemplateService
             ['code' => '331200', 'name' => 'Prive / Pengambilan Modal',         'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'debit',  'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
             ['code' => '331300', 'name' => 'Laba Ditahan (Retained Earnings)',  'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
             ['code' => '331400', 'name' => 'Laba / Rugi Tahun Berjalan',        'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
+            // Lawan jurnal saldo awal aset & hutang lama (sebelum memakai MY-TRUCK).
+            ['code' => '331500', 'name' => 'Ekuitas Saldo Awal',                'category' => 'ekuitas', 'sub_category' => 'ekuitas', 'normal_balance' => 'kredit', 'cash_flow_category' => 'pendanaan', 'tax_type' => 'non_pajak'],
 
             // === 4 PENDAPATAN ===
             ['code' => '441100', 'name' => 'Pendapatan Sewa Alat Berat',        'category' => 'pendapatan', 'sub_category' => 'pendapatan_usaha', 'normal_balance' => 'kredit', 'cash_flow_category' => 'operasi', 'tax_type' => 'ppn'],

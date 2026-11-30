@@ -2,7 +2,14 @@ Semua laporan dihitung langsung dari jurnal yang **posted**. Jurnal draft dan ju
 
 ### Filter periode
 
-Pilih **Tahun** dan **Sampai Bulan**. Neraca dan Neraca Saldo bersifat **kumulatif** (saldo s.d. akhir bulan yang dipilih). Laba Rugi menghitung dari awal tahun s.d. bulan tersebut.
+Semua laporan keuangan memakai filter tanggal yang sama dengan Buku Besar:
+
+| Laporan | Filter | Artinya |
+|---|---|---|
+| Laba Rugi (Ringkasan / Per Lini / Per Unit), Perubahan Ekuitas, Arus Kas, Arus Kas LAK, Biaya per Unit, Biaya Standar vs Aktual | **Dari tanggal – Sampai tanggal** | Transaksi di antara dua tanggal itu saja. Contoh: 1/1/2026 – 30/11/2026 = sejak awal tahun; 1/11/2026 – 30/11/2026 = November saja; 10/11 – 20/11 = sepuluh hari |
+| Neraca, Neraca Saldo, Penyusutan Aset | **Per tanggal** | Posisi saldo pada akhir tanggal itu (kumulatif sejak awal) |
+
+Saat dibuka, filter terisi awal bulan ini s.d. hari ini. Bila tanggal "dari" lebih besar dari "sampai", keduanya ditukar otomatis. Export PDF memakai tanggal yang sama dengan layar.
 
 ### Neraca Saldo
 
@@ -21,7 +28,7 @@ Aset = Kewajiban + Ekuitas, per akhir bulan yang dipilih.
 
 ### Judul periode
 
-Setiap laporan menyebut cakupannya: Laba Rugi & Perubahan Ekuitas **"1 Januari – 30 November 2026"** (akumulasi sejak awal tahun), Arus Kas **"Bulan November 2026"** (bulan itu saja; tanpa bulan = setahun penuh), Neraca & Neraca Saldo **"Per 30 November 2026"**.
+Setiap laporan menyebut cakupannya: laporan rentang **"1 November 2026 – 30 November 2026"**, Neraca & Neraca Saldo **"Per 30 November 2026"**. Perubahan Ekuitas memakai ekuitas sehari sebelum *Dari tanggal* sebagai saldo awal.
 
 ### Laba Rugi
 
@@ -72,3 +79,18 @@ Jurnal di tahun yang sudah **tutup buku** tidak bisa di-void, supaya laporan tah
 ### Export PDF
 
 Tombol **Export PDF** di kanan atas tiap laporan. Tombol hanya muncul bila role Anda punya izin *Export PDF Laporan*.
+
+### Rekonsiliasi Buku Besar
+
+**Laporan Keuangan → Rekonsiliasi Buku Besar** membandingkan angka di menu dengan saldo akunnya di Buku Besar:
+
+| Pos | Menurut menu | Dibanding akun |
+|---|---|---|
+| Aset Tetap | Harga beli semua aset (Armada & Alat Berat) | Akun Aset Tetap |
+| Akumulasi penyusutan | Akumulasi awal + jurnal penyusutan per aset | Akun Akumulasi Penyusutan |
+| Persediaan | Stok × harga rata-rata (material & sparepart) | Persediaan Material / Sparepart |
+| Piutang Usaha | Sisa invoice per akun piutang (per lini) | Akun Piutang Usaha per lini |
+| Hutang | Sisa pokok di Hutang & Cicilan per akun hutang | Akun hutang tersebut |
+| Kasbon & DP proyek | Sisa kasbon, sisa uang muka proyek | Piutang Karyawan, Uang Muka Proyek |
+
+Selisih ≠ 0 berarti ada data menu yang belum tampil di Neraca; petunjuk perbaikannya ditulis di bawah baris yang berselisih. Di bawah tabel ada daftar **aset** dan **hutang** yang belum berjurnal, dengan tombol **Catat aset lama ke Neraca**. Periksa halaman ini setiap selesai mengisi data lama dan sebelum tutup buku.

@@ -33,10 +33,17 @@ class Debt extends Model
 
     public const STATUS = ['aktif' => 'Berjalan', 'lunas' => 'Lunas'];
 
+    /** Asal hutang → jurnal yang dibuat saat dicatat (audit 2026-11-28). */
+    public const ASAL = [
+        'rekening'   => 'Dana pinjaman masuk ke rekening',
+        'saldo_awal' => 'Hutang lama (sebelum memakai MY-TRUCK)',
+        'tercatat'   => 'Sudah tercatat di jurnal lain (mis. beli aset kredit)',
+    ];
+
     protected $fillable = [
         'company_id', 'debt_number', 'jenis', 'kreditur', 'vendor_id', 'employee_id', 'payable_account_id',
         'pokok', 'bunga_pct', 'bunga_mode', 'bunga_nominal', 'tenor_bulan', 'tanggal_mulai', 'jatuh_tempo_pertama', 'status',
-        'disbursement_journal_id', 'source_type', 'source_id', 'notes', 'created_by',
+        'disbursement_journal_id', 'asal', 'source_type', 'source_id', 'notes', 'created_by',
     ];
 
     protected $casts = [

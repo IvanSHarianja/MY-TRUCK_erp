@@ -90,7 +90,7 @@ class AssetForm
                     ->default(0)
                     ->rupiah()
                     ->helperText(fn (?Asset $record): string => 'Untuk aset yang dibeli sebelum memakai MY-TRUCK: total penyusutan sampai akhir bulan lalu. '
-                        . 'Isi 0 untuk aset baru. Saldo di buku besar dicatat lewat jurnal Saldo Awal.'
+                        . 'Isi 0 untuk aset baru. Ikut tercatat otomatis di Buku Besar (Cr Akumulasi Penyusutan) bila cara perolehan "Aset lama".'
                         . ($record?->akumulasi_awal_per ? ' Berlaku s/d ' . $record->akumulasi_awal_per->translatedFormat('F Y') . ' — bulan-bulan itu tidak disusutkan lagi.' : ''))
                     ->suffixAction(
                         \Filament\Actions\Action::make('hitungAkumulasi')
@@ -109,6 +109,52 @@ class AssetForm
                             })
                             ->disabled(fn (?Asset $record): bool => (bool) $record?->hasPostedDepreciationJournal()),
                     ),
+
+                // Jurnal perolehan → Aset Tetap di Neraca (audit 2026-11-28).
+                Select::make('perolehan')
+                    ->label('Cara Perolehan (masuk Neraca)')
+                    ->options(\App\Services\Accounting\AssetLedgerService::PEROLEHAN)
+                    ->required()
+                    ->native(false)
+                    ->live()
+                    ->helperText(fn (?Asset $record): string => ($j = $record?->perolehanJournal) && $j->isPosted()
+                        ? "Tercatat di Buku Besar: jurnal {$j->entry_number} (No. Bukti {$j->document_number}). Mengubah harga / jenis / cara perolehan membuat jurnal baru otomatis."
+                        : 'Aset lama → Dr Aset Tetap / Cr Akumulasi & Ekuitas Saldo Awal. Beli tunai → Cr Kas/Bank. Kredit → Cr Hutang (+ uang muka dari kas).'),
+
+                Select::make('perolehan_account_id')
+                    ->label(fn (Get $get): string => $get('perolehan') === 'hutang' ? 'Akun Hutang' : 'Dibayar dari Rekening')
+                    ->native(false)
+                    ->searchable()
+                    ->options(function (Get $get): array {
+                        $tenantId = Filament::getTenant()?->getKey() ?? 0;
+                        $q = $get('perolehan') === 'hutang'
+                            ? \App\Models\Account::query()->where('company_id', $tenantId)->where('category', 'kewajiban')->where('is_active', true)->postable()->orderBy('code')->get()
+                            : \App\Models\Account::cashAccounts($tenantId);
+
+                        return $q->mapWithKeys(fn ($a) => [$a->id => "[{$a->code}] {$a->name}"])->all();
+                    })
+                    ->visible(fn (Get $get): bool => in_array($get('perolehan'), ['kas', 'hutang'], true))
+                    ->required(fn (Get $get): bool => in_array($get('perolehan'), ['kas', 'hutang'], true))
+                    ->helperText(fn (Get $get): ?string => $get('perolehan') === 'hutang'
+                        ? 'Mis. Utang Leasing. Jadwal cicilannya dicatat di menu Hutang & Cicilan dengan asal "Sudah tercatat di jurnal lain".'
+                        : null),
+
+                TextInput::make('perolehan_dp')
+                    ->label('Uang Muka (DP) dari Kas')
+                    ->rupiah()
+                    ->default(0)
+                    ->live(onBlur: true)
+                    ->visible(fn (Get $get): bool => $get('perolehan') === 'hutang'),
+
+                Select::make('perolehan_dp_account_id')
+                    ->label('DP Dibayar dari Rekening')
+                    ->native(false)
+                    ->options(fn (): array => \App\Models\Account::cashAccounts(Filament::getTenant()?->getKey() ?? 0)
+                        ->mapWithKeys(fn ($a) => [$a->id => "[{$a->code}] {$a->name}"])->all())
+                    ->visible(fn (Get $get): bool => $get('perolehan') === 'hutang'
+                        && (int) preg_replace('/\D/', '', (string) $get('perolehan_dp')) > 0)
+                    ->required(fn (Get $get): bool => $get('perolehan') === 'hutang'
+                        && (int) preg_replace('/\D/', '', (string) $get('perolehan_dp')) > 0),
 
                 TextInput::make('monthly_target_hours')
                     ->label('Target Jam per Bulan (Dashboard)')
@@ -209,7 +255,8 @@ class AssetForm
                 Select::make('default_business_unit_id')
                     ->label('Lini Bisnis Default')
                     ->native(false)
-                    ->required()
+                    // Opsional: kosong → Asset::defaultBusinessUnitCode() menebak dari jenis aset.
+                    ->placeholder('Otomatis sesuai jenis aset')
                     ->options(function () {
                         $tenant = Filament::getTenant();
                         $q = BusinessUnit::query()->where('is_active', true);

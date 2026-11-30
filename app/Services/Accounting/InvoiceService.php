@@ -99,6 +99,13 @@ class InvoiceService
             if ($acc && $acc->isPostable()) return $acc;
         }
 
+        // Piutang per lini bisnis (audit 2026-11-28): invoice baru masuk ke akun
+        // "Piutang Usaha — {lini}". Invoice lama tetap memakai akun yang tersimpan
+        // di receivable_account_id (pembayaran & void-nya konsisten).
+        if ($invoice->business_unit_id && ($perLini = $this->receivableAccountForUnit($invoice->company_id, (int) $invoice->business_unit_id))) {
+            return $perLini;
+        }
+
         // Sprint 2.5: role-based (role='receivable_usaha'). Fallback ke code 111200.
         $acc = Account::findByRoleOrCode(
             \App\Enums\AccountRole::ReceivableUsaha,
@@ -114,6 +121,59 @@ class InvoiceService
         }
 
         return $acc;
+    }
+
+    /**
+     * Akun "Piutang Usaha — {lini}" (kode 111200-{KODE LINI}), dibuat otomatis
+     * saat pertama dibutuhkan. Menjadi sub-akun 111200 bila 111200 sudah akun
+     * induk; selain itu dibuat sejajar supaya 111200 tetap bisa dijurnal.
+     * null = PT tanpa akun Piutang Usaha standar (COA custom) → perilaku lama.
+     */
+    public function receivableAccountForUnit(int $companyId, int $businessUnitId): ?Account
+    {
+        $existing = Account::withoutGlobalScopes()->where('company_id', $companyId)
+            ->where('business_unit_id', $businessUnitId)->where('role', \App\Enums\AccountRole::ReceivableUsaha->value)
+            ->where('is_active', true)->postable()->orderBy('code')->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $bu = \App\Models\BusinessUnit::withoutGlobalScopes()->where('company_id', $companyId)->find($businessUnitId);
+        $base = Account::withoutGlobalScopes()->where('company_id', $companyId)->where('code', '111200')->first();
+        if (! $bu || ! $base || $base->category !== 'aset') {
+            return null;
+        }
+
+        $code = '111200-' . strtoupper((string) $bu->code);
+        if ($taken = Account::withoutGlobalScopes()->where('company_id', $companyId)->where('code', $code)->first()) {
+            // Kode sudah ada (dibuat manual) — pakai bila memang akun piutang postable.
+            if ($taken->category === 'aset' && $taken->isPostable()) {
+                $taken->forceFill(['business_unit_id' => $bu->id, 'role' => \App\Enums\AccountRole::ReceivableUsaha->value])->save();
+
+                return $taken;
+            }
+
+            return null;
+        }
+
+        // 111200 tetap akun postable (invoice tanpa lini & invoice lama memakainya);
+        // bila 111200 sudah akun induk, akun per lini menjadi sub-akunnya.
+        $parent = $base->isHeader() ? $base->code : $base->parent_code;
+
+        return Account::create([
+            'company_id'         => $companyId,
+            'code'               => $code,
+            'parent_code'        => $parent,
+            'name'               => 'Piutang Usaha — ' . $bu->name,
+            'category'           => 'aset',
+            'sub_category'       => 'aset_lancar',
+            'normal_balance'     => 'debit',
+            'cash_flow_category' => 'operasi',
+            'tax_type'           => 'non_pajak',
+            'role'               => \App\Enums\AccountRole::ReceivableUsaha->value,
+            'business_unit_id'   => $bu->id,
+            'is_active'          => true,
+        ]);
     }
 
     /**

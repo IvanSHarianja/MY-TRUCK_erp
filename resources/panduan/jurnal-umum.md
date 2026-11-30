@@ -25,7 +25,8 @@ Total kas tidak berubah, jadi transaksi ini **tidak muncul sebagai arus kas** �
 2. **Saldo Awal** — semua jurnal berjenis Saldo Awal.
 
 - Selain Owner: simpan sebagai **draft** saja. Statusnya tampil kuning *"… menunggu persetujuan Owner"* dan tombol **Post** tidak tersedia. Bila dipaksa diposting, sistem menolak.
-- Owner: angka di menu **Jurnal Umum** menunjukkan jumlah yang menunggu, dan filter **Menunggu persetujuan Owner** menampilkannya. Periksa, lalu klik **Setujui & Post**. Bila tidak disetujui, hapus draftnya atau edit.
+- Owner: angka di menu **Jurnal Umum** menunjukkan jumlah yang menunggu. Di atas daftar ada tab **Perlu Persetujuan Anda** (dengan angka jumlahnya) dan pesan *"… jurnal menunggu persetujuan Anda"*. Bila ada yang menunggu, tab itu langsung terbuka saat Jurnal Umum dibuka. Periksa, lalu klik **Setujui & Post**. Bila tidak disetujui, hapus draftnya atau edit. Tab **Semua Jurnal** menampilkan seluruh jurnal.
+- Selain Owner: tab yang sama bernama **Menunggu Persetujuan Owner**, untuk memantau draft yang belum disetujui.
 - Lampirkan **Bukti Transfer** di form jurnal pindah dana. Jendela **Setujui & Post** menampilkan tautan *Lihat bukti transfer* (atau keterangan bila belum ada), dan semua jurnal yang punya bukti memiliki tombol **Lihat Bukti** di daftar. Mengganti bukti setelah Owner membuka jendela persetujuan dianggap mengubah isi jurnal.
 - Bila draft diubah orang lain saat jendela **Setujui & Post** masih terbuka, persetujuan ditolak dengan pesan *"Jurnal berubah"* — buka ulang dan periksa lagi.
 - Pengeluaran biasa yang dibayar dari bank (mis. Dr Beban / Cr BCA) tidak termasuk dan bisa diposting seperti biasa.

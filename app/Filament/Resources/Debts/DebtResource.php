@@ -162,10 +162,18 @@ class DebtResource extends Resource
                         DatePicker::make('jatuh_tempo_pertama')->label('Jatuh Tempo Cicilan Pertama')->required()->native(false)
                             ->default(now()->addMonthNoOverflow())->live()
                             ->afterStateUpdated(fn (Get $get, Set $set, string $operation) => $operation === 'create' ? self::fillJadwal($get, $set) : null),
-                        Select::make('disbursement_account_id')->label('Dana Diterima di (opsional)')->native(false)
+                        Select::make('asal')->label('Asal Hutang')->native(false)->required()->live()
+                            ->options(Debt::ASAL)->default('rekening')
+                            ->helperText(fn (Get $get) => match ($get('asal')) {
+                                'saldo_awal' => 'Masuk Neraca lewat jurnal saldo awal: Dr Ekuitas Saldo Awal / Cr Akun Hutang sebesar pokok. Isi pokok = sisa pokok saat mulai memakai MY-TRUCK.',
+                                'tercatat'   => 'Tanpa jurnal baru — hutangnya sudah ada di Buku Besar (mis. aset dibeli kredit di menu Armada & Alat Berat).',
+                                default      => 'Jurnal Dr Kas/Bank / Cr Akun Hutang.',
+                            })
+                            ->visibleOn('create'),
+                        Select::make('disbursement_account_id')->label('Dana Diterima di')->native(false)
                             ->options(fn () => Account::cashAccounts($tenantId())->mapWithKeys(fn ($a) => [$a->id => "[{$a->code}] {$a->name}"])->all())
-                            ->helperText('Isi bila dana pinjaman baru masuk rekening → jurnal Dr Kas / Cr Hutang. Kosongkan untuk hutang lama yang sudah tercatat.')
-                            ->visibleOn('create')
+                            ->visible(fn (Get $get, string $operation) => $operation === 'create' && $get('asal') === 'rekening')
+                            ->required(fn (Get $get, string $operation) => $operation === 'create' && $get('asal') === 'rekening')
                             ->live(),
                         FileUpload::make('bukti_tf_path')->buktiTf()
                             ->label('Bukti Dana Masuk (opsional)')
@@ -310,6 +318,11 @@ class DebtResource extends Resource
                     ->color(fn (Debt $r) => match ($r->nextInstallment?->urgency()) {
                         'overdue' => 'danger', 'soon' => 'warning', default => null,
                     }),
+                TextColumn::make('asal')->label('Di Neraca')->badge()
+                    ->state(fn (Debt $r) => app(\App\Services\Accounting\DebtService::class)->canRecordOpening($r) ? 'Belum' : 'Tercatat')
+                    ->color(fn ($state) => $state === 'Belum' ? 'danger' : 'success')
+                    ->tooltip(fn ($state) => $state === 'Belum' ? 'Hutang ini belum punya jurnal. Buka hutang → "Catat ke Neraca (saldo awal)".' : null)
+                    ->toggleable(),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn ($state) => Debt::STATUS[$state] ?? $state)
                     ->color(fn ($state) => $state === 'lunas' ? 'success' : 'info'),

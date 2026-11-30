@@ -14,7 +14,7 @@ Setiap akun menampilkan:
 | Baris transaksi | Tanggal, No. Jurnal, No. Bukti, keterangan, debit, kredit, dan **saldo berjalan** |
 | **Saldo akhir** | Saldo akun per tanggal *Sampai* |
 
-Klik **No. Jurnal** untuk membuka jurnalnya. Bila memilih semua akun, bagian atas berisi **ringkasan per akun**. Klik kode akun untuk melompat ke rinciannya.
+Klik **No. Jurnal** untuk membuka jurnalnya. Bila memilih semua akun atau akun induk, bagian atas berisi **ringkasan bertingkat**: akun induk tampil tebal dengan **total gabungan semua sub-akunnya**, lalu sub-akun menjorok di bawahnya (mis. *Kas dan Bank* = Bank BCA + Bank Mandiri; *Piutang Usaha* = piutang per lini). Klik kode sub-akun untuk melompat ke rinciannya. Kartu rincian tiap akun menyebut akun induknya.
 
 ### Cara membaca saldo
 

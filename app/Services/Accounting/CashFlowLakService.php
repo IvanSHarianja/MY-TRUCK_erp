@@ -29,6 +29,32 @@ class CashFlowLakService
 {
     public function __construct(private CashPositionService $cashPosition) {}
 
+    /** Bagian kas per akun lawan dari allocate() terakhir — dasar rincian klik nominal. */
+    private array $lastItems = [];
+
+    /**
+     * Rincian transaksi satu baris LAK (klik nominal — masukan 2026-11-28).
+     *
+     * @param  string  $key  "penerimaan.{i}" / "{seksi}.{i}" (satu baris), "{seksi}" (semua baris seksi),
+     *                       "penerimaan" / "pengeluaran" (total), "tidak_terpetakan.in|out"
+     * @return list<array<string, mixed>>
+     */
+    public function details(int $companyId, int $year, ?int $month, string $key, ?\App\Support\DateRange $range = null): array
+    {
+        $kasAccountIds = $this->kasAccountIds($companyId);
+        if (empty($kasAccountIds)) {
+            return [];
+        }
+        $this->allocate($companyId, $range ?? \App\Support\DateRange::month($year, $month), $kasAccountIds, config('lak_mapping'));
+
+        return array_values(array_filter($this->lastItems, fn ($i) => match (true) {
+            $key === 'penerimaan'   => str_starts_with($i['key'], 'penerimaan.'),
+            $key === 'pengeluaran'  => str_starts_with($i['key'], 'pengeluaran_'),
+            str_contains($key, '.') => $i['key'] === $key,
+            default                 => str_starts_with($i['key'], $key . '.'),
+        }));
+    }
+
     /**
      * @return array{
      *   saldoAwal: float,
@@ -39,15 +65,15 @@ class CashFlowLakService
      *   saldoAkhir: float,
      * }
      */
-    public function getReport(int $companyId, int $year, ?int $month = null): array
+    public function getReport(int $companyId, int $year, ?int $month = null, ?\App\Support\DateRange $range = null): array
     {
+        $range ??= \App\Support\DateRange::month($year, $month);
         $kasAccountIds = $this->kasAccountIds($companyId);
 
         if (empty($kasAccountIds)) {
             return $this->emptyReport();
         }
 
-        [$startKey, $endKey] = CashFlowService::periodKeys($year, $month);
 
         // Saldo awal — sama dengan CashFlowService: posisi kas sebelum periode
         // + jurnal saldo_awal di dalam periode.
@@ -56,17 +82,16 @@ class CashFlowLakService
             ->where('je.company_id', $companyId)
             ->where('je.status', 'posted')
             ->where('je.document_type', '!=', 'pembalik')
-            ->where(function ($q) use ($startKey, $endKey) {
-                $q->whereRaw('(je.period_year * 100 + je.period_month) < ?', [$startKey])
-                  ->orWhere(fn ($q2) => $q2->where('je.document_type', 'saldo_awal')
-                      ->whereRaw('(je.period_year * 100 + je.period_month) <= ?', [$endKey]));
+            ->where(function ($q) use ($range) {
+                $range->whereBefore($q)
+                  ->orWhere(fn ($q2) => $range->whereUntil($q2->where('je.document_type', 'saldo_awal')));
             })
             ->whereIn('jl.account_id', $kasAccountIds)
             ->select(DB::raw('COALESCE(SUM(jl.debit), 0) - COALESCE(SUM(jl.kredit), 0) as net'))
             ->value('net');
 
         $mapping = config('lak_mapping');
-        [$allocated, $unmapped] = $this->allocate($companyId, $startKey, $endKey, $kasAccountIds, $mapping);
+        [$allocated, $unmapped] = $this->allocate($companyId, $range, $kasAccountIds, $mapping);
 
         // === PENERIMAAN ===
         $penerimaan = [];
@@ -116,7 +141,7 @@ class CashFlowLakService
         // Posisi riil per rekening. Bisa berbeda dari saldoAkhir LAK kalau ada
         // transaksi kas dengan akun lawan yang role-nya belum ada di lak_mapping —
         // view menampilkan selisihnya supaya tidak hilang diam-diam.
-        $posisiKas = $this->cashPosition->getReport($companyId, $year, $month);
+        $posisiKas = $this->cashPosition->getReport($companyId, $year, $month, $range);
 
         // Kas yang akun lawannya tidak cocok dengan baris LAK mana pun — ditampilkan
         // terpisah supaya selisih dengan Posisi Kas bisa dijelaskan.
@@ -150,7 +175,7 @@ class CashFlowLakService
      *
      * @return array{0: array<string, float>, 1: array{in: float, out: float}}
      */
-    private function allocate(int $companyId, int $startKey, int $endKey, array $kasAccountIds, array $mapping): array
+    private function allocate(int $companyId, \App\Support\DateRange $range, array $kasAccountIds, array $mapping): array
     {
         $lines = DB::table('journal_entry_lines as jl')
             ->join('journal_entries as je', 'je.id', '=', 'jl.journal_entry_id')
@@ -159,15 +184,20 @@ class CashFlowLakService
             ->where('je.company_id', $companyId)
             ->where('je.status', 'posted')
             ->whereNotIn('je.document_type', ['saldo_awal', 'pembalik'])
-            ->whereRaw('(je.period_year * 100 + je.period_month) BETWEEN ? AND ?', [$startKey, $endKey])
+            ->where('je.entry_date', '>=', $range->fromDate())
+            ->where('je.entry_date', '<', $range->to->copy()->addDay()->toDateString())
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('journal_entry_lines as k')
                 ->whereColumn('k.journal_entry_id', 'je.id')->whereIn('k.account_id', $kasAccountIds))
-            ->get(['jl.journal_entry_id', 'jl.account_id', 'jl.debit', 'jl.kredit', 'a.role', 'bu.code as bu_code']);
+            ->orderBy('je.entry_date')->orderBy('je.entry_number')->orderBy('jl.id')
+            ->get(['jl.journal_entry_id', 'jl.account_id', 'jl.debit', 'jl.kredit', 'a.role', 'bu.code as bu_code',
+                'jl.description as line_description', 'a.code', 'a.name',
+                'je.entry_number', 'je.entry_date', 'je.document_number', 'je.description as entry_description']);
 
         $rules = $this->rules($mapping);
         $kas = array_flip($kasAccountIds);
         $out = [];
         $unmapped = ['in' => 0.0, 'out' => 0.0];
+        $this->lastItems = [];
 
         foreach ($lines->groupBy('journal_entry_id') as $entryLines) {
             $kasLines = $entryLines->filter(fn ($l) => isset($kas[$l->account_id]));
@@ -194,6 +224,7 @@ class CashFlowLakService
                 }
                 $totalWeight = (float) $targets->sum($weightOf);
 
+                $head = $entryLines->first();
                 foreach ($targets as $t) {
                     $piece = $kasAmount * $weightOf($t) / $totalWeight;
                     $key = $this->matchRule($rules, (string) $t->role, $direction, $buCode);
@@ -202,6 +233,16 @@ class CashFlowLakService
                     } else {
                         $out[$key] = ($out[$key] ?? 0) + $piece;
                     }
+                    $this->lastItems[] = [
+                        'key'             => $key ?? "tidak_terpetakan.{$direction}",
+                        'entry_id'        => (int) $t->journal_entry_id,
+                        'entry_number'    => $head->entry_number,
+                        'date'            => \Illuminate\Support\Carbon::parse($head->entry_date)->toDateString(),
+                        'document_number' => $head->document_number,
+                        'description'     => (string) ($t->line_description ?: $head->entry_description),
+                        'account'         => "[{$t->code}] {$t->name}",
+                        'amount'          => round($piece, 2),
+                    ];
                 }
             }
         }

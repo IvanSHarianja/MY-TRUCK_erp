@@ -41,10 +41,10 @@ class StandardVsActualCostService
      *   legacy: array{count: int, total: float},
      * }
      */
-    public function build(int $companyId, int $year, int $month): array
+    public function build(int $companyId, int $year, int $month, ?\App\Support\DateRange $range = null): array
     {
-        $from = Carbon::create($year, $month, 1)->startOfDay();
-        $to   = $from->copy()->endOfMonth();
+        $from = $range ? $range->from->copy() : Carbon::create($year, $month, 1)->startOfDay();
+        $to   = $range ? $range->to->copy()->endOfDay() : $from->copy()->endOfMonth();
 
         $empty = fn (): array => array_fill_keys(array_keys(self::COMPONENTS), 0.0);
         $rows  = [];
@@ -99,8 +99,8 @@ class StandardVsActualCostService
             ->where('je.status', 'posted')
             ->whereNotIn('je.document_type', ['pembalik', 'penutup'])
             // Periode jurnal, sama dengan Laba Rugi (jurnal penyesuaian ber-tanggal lain ikut bulannya).
-            ->where('je.period_year', $year)
-            ->where('je.period_month', $month)
+            ->when($range !== null, fn ($q) => $range->whereBetween($q),
+                fn ($q) => $q->where('je.period_year', $year)->where('je.period_month', $month))
             ->whereIn('jl.account_id', $allIds ?: [0]);
 
         $legacyFilter = fn ($q) => $q->where('je.document_number', 'like', 'BBK-RT-%')

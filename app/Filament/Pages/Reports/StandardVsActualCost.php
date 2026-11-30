@@ -21,6 +21,7 @@ class StandardVsActualCost extends Page implements HasForms
 {
     use InteractsWithForms;
     use RequiresReportPermission;
+    use \App\Filament\Pages\Reports\Concerns\HasReportDateRange;
 
     protected string $view = 'filament.pages.reports.standard-vs-actual-cost';
 
@@ -38,7 +39,8 @@ class StandardVsActualCost extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->form->fill(['year' => (int) now()->year, 'month' => (int) now()->month]);
+        $this->initDateRange();
+        $this->form->fill($this->dateRangeState());
     }
 
     public function form(Schema $schema): Schema
@@ -47,32 +49,19 @@ class StandardVsActualCost extends Page implements HasForms
             ->statePath('data')
             ->columns(4)
             ->components([
-                Select::make('year')
-                    ->label('Tahun')
-                    ->options(collect(range(2020, (int) now()->year + 1))->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                    ->required()
-                    ->live(),
-                Select::make('month')
-                    ->label('Bulan')
-                    ->options([
-                        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
-                        7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-                    ])
-                    ->required()
-                    ->live(),
+                ...$this->dateRangeFields(),
             ]);
     }
 
     protected function getViewData(): array
     {
         $tenant = Filament::getTenant();
-        $year   = (int) ($this->data['year'] ?? now()->year);
-        $month  = (int) ($this->data['month'] ?? now()->month);
+        $range  = $this->range();
 
         return [
             'companyName' => $tenant->name,
-            'periode'     => \Illuminate\Support\Carbon::create($year, $month, 1)->translatedFormat('F Y'),
-            'report'      => app(StandardVsActualCostService::class)->build($tenant->getKey(), $year, $month),
+            'periode'     => $range->label(),
+            'report'      => app(StandardVsActualCostService::class)->build($tenant->getKey(), $range->to->year, $range->to->month, $range),
             'components'  => StandardVsActualCostService::COMPONENTS,
         ];
     }

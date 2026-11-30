@@ -34,6 +34,7 @@ class Account extends Model
         'normal_balance',
         'cash_flow_category',
         'role',
+        'business_unit_id',   // akun Piutang Usaha per lini bisnis (InvoiceService::receivableAccountForUnit)
         'tax_type',
         'is_active',
         'notes',

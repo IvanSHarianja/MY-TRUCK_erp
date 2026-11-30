@@ -8,10 +8,15 @@
     @php
         // Kosong kalau 0 — mirror Excel yang blank untuk cell 0.
         $fmt = fn ($n) => (float) $n == 0.0 ? '' : number_format($n, 0, ',', '.');
+        // Nominal yang bisa diklik → modal rincian transaksi (HasCashFlowDrilldown).
+        $klik = fn (array $args, string $text) => new \Illuminate\Support\HtmlString(
+            '<a href="#" class="cf-klik" title="Klik untuk melihat rincian transaksi" wire:click.prevent="mountAction(\'rincian\', '
+            . e(\Illuminate\Support\Js::from($args)) . ')">' . e($text) . '</a>');
     @endphp
 
     {{--
-      Style scoped ke halaman ini via <style> tag — inline supaya tidak
+      Style scoped ke halaman ini via <style>
+        a.cf-klik { color: inherit; text-decoration: underline dotted; cursor: pointer; } a.cf-klik:hover { color: rgb(37 99 235); } tag — inline supaya tidak
       polusi filament-custom.css global. Palet warna mirror Excel LAK.
     --}}
     <style>
@@ -134,37 +139,37 @@
                 <tr class="section">
                     <td colspan="4">Penerimaan :</td>
                 </tr>
-                @foreach ($penerimaan as $row)
+                @foreach ($penerimaan as $i => $row)
                     <tr>
                         <td class="maping">{{ $row['label'] }}</td>
                         <td class="desc">{{ $row['description'] }}</td>
-                        <td class="detail">{{ $fmt($row['amount']) }}</td>
+                        <td class="detail">{{ (float) $row['amount'] == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => "penerimaan.{$i}", 'judul' => $row['label']], $fmt($row['amount'])) }}</td>
                         <td class="subtotal"></td>
                     </tr>
                 @endforeach
                 <tr class="grand">
                     <td colspan="2">Total Penerimaan</td>
                     <td class="detail"></td>
-                    <td class="subtotal">{{ $fmt($totalPenerimaan) }}</td>
+                    <td class="subtotal">{{ (float) $totalPenerimaan == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => 'penerimaan', 'judul' => 'Total Penerimaan'], $fmt($totalPenerimaan)) }}</td>
                 </tr>
 
                 {{-- PENGELUARAN per section --}}
-                @foreach ($pengeluaran as $section)
+                @foreach ($pengeluaran as $sectionKey => $section)
                     <tr class="section">
                         <td colspan="4">{{ $section['title'] }} :</td>
                     </tr>
-                    @foreach ($section['items'] as $row)
+                    @foreach ($section['items'] as $i => $row)
                         <tr>
                             <td class="maping">{{ $row['label'] }}</td>
                             <td class="desc">{{ $row['description'] }}</td>
-                            <td class="detail red">{{ $fmt($row['amount']) }}</td>
+                            <td class="detail red">{{ (float) $row['amount'] == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => "{$sectionKey}.{$i}", 'judul' => $section['title'] . ' — ' . $row['label']], $fmt($row['amount'])) }}</td>
                             <td class="subtotal"></td>
                         </tr>
                     @endforeach
                     <tr class="subtot">
                         <td colspan="2">Total {{ $section['title'] }}</td>
                         <td class="detail"></td>
-                        <td class="subtotal">{{ $fmt($section['total']) }}</td>
+                        <td class="subtotal">{{ (float) $section['total'] == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => $sectionKey, 'judul' => 'Total ' . $section['title']], $fmt($section['total'])) }}</td>
                     </tr>
                 @endforeach
 
@@ -172,7 +177,7 @@
                 <tr class="grand">
                     <td colspan="2">Total Pengeluaran</td>
                     <td class="detail"></td>
-                    <td class="subtotal">{{ $fmt($totalPengeluaran) }}</td>
+                    <td class="subtotal">{{ (float) $totalPengeluaran == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => 'pengeluaran', 'judul' => 'Total Pengeluaran'], $fmt($totalPengeluaran)) }}</td>
                 </tr>
 
                 {{-- Kas dengan akun lawan yang perannya belum ada di pemetaan LAK --}}
@@ -183,13 +188,13 @@
                     <tr>
                         <td class="maping">LAIN-LAIN MASUK</td>
                         <td class="desc">Kas masuk dari akun tanpa baris LAK</td>
-                        <td class="detail">{{ $fmt($tidakTerpetakan['masuk']) }}</td>
+                        <td class="detail">{{ (float) $tidakTerpetakan['masuk'] == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => 'tidak_terpetakan.in', 'judul' => 'Kas masuk belum terpetakan'], $fmt($tidakTerpetakan['masuk'])) }}</td>
                         <td class="subtotal"></td>
                     </tr>
                     <tr>
                         <td class="maping">LAIN-LAIN KELUAR</td>
                         <td class="desc">Kas keluar ke akun tanpa baris LAK</td>
-                        <td class="detail red">{{ $fmt($tidakTerpetakan['keluar']) }}</td>
+                        <td class="detail red">{{ (float) $tidakTerpetakan['keluar'] == 0.0 ? '' : $klik(['sumber' => 'lak', 'key' => 'tidak_terpetakan.out', 'judul' => 'Kas keluar belum terpetakan'], $fmt($tidakTerpetakan['keluar'])) }}</td>
                         <td class="subtotal"></td>
                     </tr>
                 @endif

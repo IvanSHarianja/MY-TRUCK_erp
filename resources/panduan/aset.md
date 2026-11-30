@@ -20,7 +20,23 @@ Klik **Import Excel** di halaman Armada & Alat Berat, unggah daftar aset perusah
 - Kode, nopol, atau (untuk unit tanpa keduanya) nama yang **sudah ada dilewati**, jadi import aman diulang.
 - Setelah import, nyalakan filter **Perlu dilengkapi** di daftar aset. Tanda hilang sendiri begitu harga/tanggal beli diisi lewat **Edit**. Bila tanggal/harga hasil import ternyata sudah benar, klik **Data Benar** di baris aset.
 
-> Import hanya mengisi **data unit**. Nilai buku aset lama (akumulasi penyusutan sebelum memakai MY-TRUCK) dicatat lewat jurnal **Saldo Awal** — lihat [Pengaturan Awal](#pengaturan-awal).
+> Aset hasil import otomatis bercara perolehan **Aset lama** dan langsung tercatat di Neraca (jurnal saldo awal, lihat *Cara perolehan* di bawah).
+
+### Cara perolehan: aset masuk Neraca
+
+Setiap aset ber-harga punya satu jurnal perolehan (No. Bukti **AST-{nomor}**) supaya **Aset Tetap tampil di Neraca**. Pilih **Cara Perolehan** di form aset:
+
+| Cara perolehan | Jurnal otomatis |
+|---|---|
+| **Aset lama** (sudah dimiliki sebelum memakai MY-TRUCK) | Dr Aset Tetap (harga beli) / Cr Akumulasi Penyusutan (akumulasi awal) / Cr **Ekuitas Saldo Awal** (sisanya) |
+| **Dibeli tunai dari rekening** | Dr Aset Tetap / Cr Kas/Bank yang dipilih (tanggal = tanggal beli) |
+| **Dibeli kredit / leasing** | Dr Aset Tetap / Cr Kas (uang muka, bila ada) / Cr Akun Hutang (sisanya). Jadwal cicilannya dicatat di **Hutang & Cicilan** dengan asal *Sudah tercatat di jurnal lain* supaya hutangnya tidak tercatat dua kali |
+
+- Akun Aset Tetap mengikuti isian **Akun Aset Tetap**; akumulasi mengikuti jenis aset (sama dengan penyusutan).
+- Mengubah harga, jenis, akun, atau cara perolehan → jurnal lama di-void dan jurnal baru dibuat otomatis. Menghapus aset → jurnalnya di-void.
+- Jurnal AST- tidak bisa di-void dari Jurnal Umum; ubah lewat form aset.
+- **Aset yang terdaftar sebelum fitur ini** belum berjurnal. Buka **Laporan Keuangan → Rekonsiliasi Buku Besar** lalu klik **Catat aset lama ke Neraca** (semua dicatat sebagai Aset lama). Aset yang sebenarnya dibeli tunai/kredit setelah memakai MY-TRUCK: isi cara perolehannya satu per satu lewat **Edit**.
+- **Ekuitas Saldo Awal** (331500) menampung lawan semua saldo awal. Setelah seluruh saldo awal masuk, akuntan dapat memindahkannya ke Modal / Laba Ditahan lewat Jurnal Umum.
 
 ### Metode penyusutan
 
@@ -44,7 +60,7 @@ Untuk aset yang dibeli **sebelum** memakai MY-TRUCK, isi **Akumulasi Penyusutan 
 - Akumulasi awal berlaku **s/d akhir bulan sebelum diisi** (tertulis di bawah isian). Menjalankan penyusutan untuk bulan-bulan itu dilewati otomatis, supaya tidak tersusutkan dua kali.
 - Perkiraan kalkulator tidak menghitung bulan pembelian (penyusutan mulai bulan berikutnya), sama seperti penyusutan bulanan.
 - Import Excel mengisi perkiraan ini otomatis.
-- Saldo di buku besar tetap dicatat sekali lewat jurnal **Saldo Awal**: Dr Aset Tetap (total harga beli) / Cr Akumulasi Penyusutan (total akumulasi awal) / Cr Modal (selisihnya).
+- Akumulasi awal ikut tercatat otomatis di Buku Besar lewat jurnal perolehan (cara perolehan **Aset lama**), jadi tidak perlu jurnal Saldo Awal manual. Akumulasi awal hanya boleh diisi untuk aset lama.
 
 ### Target jam bulanan
 

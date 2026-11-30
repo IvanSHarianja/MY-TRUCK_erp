@@ -23,6 +23,7 @@ class AssetCostPerUnit extends Page implements HasForms
 {
     use InteractsWithForms;
     use RequiresReportPermission;
+    use \App\Filament\Pages\Reports\Concerns\HasReportDateRange;
 
     protected string $view = 'filament.pages.reports.asset-cost-per-unit';
 
@@ -46,10 +47,10 @@ class AssetCostPerUnit extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->year  = (int) now()->year;
-        $this->month = (int) now()->month;
+        $this->initDateRange();
 
         $this->form->fill([
+            ...$this->dateRangeState(),
             'year'             => $this->year,
             'month'            => $this->month,
             'type_filter'      => null,
@@ -68,6 +69,7 @@ class AssetCostPerUnit extends Page implements HasForms
                 ->icon(Heroicon::OutlinedPrinter)
                 ->color('gray')
                 ->url(fn () => route('pdf.asset-cost-per-unit', [
+                    ...$this->rangeQuery(),
                     'tenant'           => $tenant->slug,
                     'year'             => $this->year,
                     'month'            => $this->month,
@@ -88,26 +90,7 @@ class AssetCostPerUnit extends Page implements HasForms
             ->statePath('data')
             ->columns(5)
             ->components([
-                Select::make('year')
-                    ->label('Tahun')
-                    ->options(collect(range(2020, (int) now()->year + 1))
-                        ->mapWithKeys(fn ($y) => [$y => (string) $y]))
-                    ->default(now()->year)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->year = (int) $state),
-
-                Select::make('month')
-                    ->label('Bulan')
-                    ->options([
-                        1  => 'Januari',  2  => 'Februari', 3  => 'Maret',    4  => 'April',
-                        5  => 'Mei',      6  => 'Juni',     7  => 'Juli',     8  => 'Agustus',
-                        9  => 'September',10 => 'Oktober',  11 => 'November', 12 => 'Desember',
-                    ])
-                    ->default((int) now()->month)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($state) => $this->month = (int) $state),
+                ...$this->dateRangeFields(),
 
                 Select::make('type_filter')
                     ->label('Jenis Aset')
@@ -167,6 +150,7 @@ class AssetCostPerUnit extends Page implements HasForms
                 'business_unit_id' => $this->businessUnitId,
                 'only_losing'      => $this->onlyLosing,
             ],
+            $this->range(),
         );
 
         return array_merge($report, [
