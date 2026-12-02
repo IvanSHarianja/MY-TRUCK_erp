@@ -116,6 +116,7 @@ Setiap jenis transaksi mencari satu akun tetap berdasarkan Peran:
 | Beban Subkontraktor | Beban Subkontraktor |
 | Beban Pajak & Perizinan | Beban Pajak & Perizinan |
 | Beban Administrasi & Umum | Beban Administrasi & Umum |
+| Beban Perjalanan Dinas | Beban Perjalanan Dinas |
 | Beban Penyusutan (penyesuaian) | Beban Penyusutan |
 | Pendapatan Lain-lain | Pendapatan Lain-lain |
 | Pembayaran Utang Usaha | Utang Usaha Vendor |

@@ -11,7 +11,7 @@ use Tests\TestCase;
  * Smoke test untuk memastikan Sprint 0 baseline berfungsi:
  * - Migrasi jalan di sqlite in-memory
  * - Factory Company OK
- * - CompanyTemplateService seed 58 akun + 5 BU + 7 material
+ * - CompanyTemplateService seed 59 akun + 5 BU + 7 material
  * - Helper postableAccount() & businessUnit() bekerja
  * - Tenant terisolasi (Company A tidak lihat akun Company B via query eksplisit)
  */
@@ -25,21 +25,22 @@ class BaselineTest extends TestCase
         $this->assertTrue($company->is_active);
     }
 
-    public function test_company_template_seed_58_akun(): void
+    public function test_company_template_seed_59_akun(): void
     {
         // Angka sengaja di-pin: perubahan template COA harus disadari.
-        // 58 = 53 akun lama + 111260 Persediaan Material (2026-09-14)
+        // 59 = 53 akun lama + 111260 Persediaan Material (2026-09-14)
         //      + 111270 Persediaan Sparepart (2026-10-20)
         //      + 554100 Beban Pajak Penghasilan (2026-11-24)
         //      + 111280 Piutang Karyawan / Kasbon (2026-11-26)
-        //      + 331500 Ekuitas Saldo Awal (2026-11-28).
+        //      + 331500 Ekuitas Saldo Awal (2026-11-28)
+        //      + 552900 Beban Perjalanan Dinas (2026-12-02).
         $company = $this->createTenant();
 
         $accountsCount = Account::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->count();
 
-        $this->assertSame(58, $accountsCount, 'CompanyTemplateService harus seed 58 akun');
+        $this->assertSame(59, $accountsCount, 'CompanyTemplateService harus seed 59 akun');
     }
 
     public function test_company_template_seed_5_business_units(): void

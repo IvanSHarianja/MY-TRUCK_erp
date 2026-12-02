@@ -286,6 +286,12 @@ return [
                 'direction'   => 'out',
             ],
             [
+                'label'       => 'BIAYA PERJALANAN DINAS',
+                'description' => 'Transport, penginapan & uang harian dinas',
+                'roles'       => [AccountRole::OpexPerjalananDinas],
+                'direction'   => 'out',
+            ],
+            [
                 'label'       => 'BIAYA PAJAK & PERIZINAN',
                 'description' => 'Pajak & Perizinan Perusahaan',
                 'roles'       => [AccountRole::OpexPajakPerizinan],

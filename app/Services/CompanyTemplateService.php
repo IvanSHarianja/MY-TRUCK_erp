@@ -164,6 +164,7 @@ class CompanyTemplateService
             ['code' => '552600', 'name' => 'Beban Pajak & Perizinan',          'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
             ['code' => '552700', 'name' => 'Beban Bunga Leasing / Bank',       'category' => 'beban', 'sub_category' => 'beban_lain', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
             ['code' => '552800', 'name' => 'Beban Kerugian Piutang',           'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'non_kas', 'tax_type' => 'non_pajak'],
+            ['code' => '552900', 'name' => 'Beban Perjalanan Dinas',           'category' => 'beban', 'sub_category' => 'beban_operasional', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
             ['code' => '553000', 'name' => 'Beban Lain-lain',                  'category' => 'beban', 'sub_category' => 'beban_lain', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
             ['code' => '554100', 'name' => 'Beban Pajak Penghasilan (PPh)',    'category' => 'beban', 'sub_category' => 'beban_pajak', 'normal_balance' => 'debit', 'cash_flow_category' => 'operasi', 'tax_type' => 'non_pajak'],
 

@@ -30,12 +30,12 @@ class AccountRoleTest extends TestCase
     {
         $company = $this->createTenant();
 
-        // Semua 58 akun standard HARUS punya role sesuai mapping enum
+        // Semua 59 akun standard HARUS punya role sesuai mapping enum
         $accounts = Account::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->get();
 
-        $this->assertCount(58, $accounts);
+        $this->assertCount(59, $accounts);
 
         $mapping = AccountRole::standardCodeMapping();
         foreach ($accounts as $account) {

@@ -25,6 +25,7 @@ enum QuickTransactionType: string
     case BebanSubkon      = 'beban_subkon';
     case BebanRetribusi   = 'beban_retribusi';
     case BebanKantor      = 'beban_kantor';
+    case BebanDinas       = 'beban_dinas';
     case BebanPenyusutan  = 'beban_penyusutan';
 
     // === PENDAPATAN & MODAL ===
@@ -44,6 +45,7 @@ enum QuickTransactionType: string
             self::BebanSubkon     => 'Beban Subkontraktor',
             self::BebanRetribusi  => 'Beban Pajak & Perizinan',
             self::BebanKantor     => 'Beban Administrasi & Umum',
+            self::BebanDinas      => 'Beban Perjalanan Dinas',
             self::BebanPenyusutan => 'Beban Penyusutan (penyesuaian)',
             self::PendapatanLain  => 'Pendapatan Lain-lain (diterima)',
             self::BayarUtang      => 'Pembayaran Utang Usaha',
@@ -64,6 +66,7 @@ enum QuickTransactionType: string
             self::BebanSubkon     => '551600',
             self::BebanRetribusi  => '552600',
             self::BebanKantor     => '552500',
+            self::BebanDinas      => '552900',
             self::BebanPenyusutan => '552100',
             self::PendapatanLain  => '441900',
             self::BayarUtang      => '221100',
@@ -88,6 +91,7 @@ enum QuickTransactionType: string
             self::BebanSubkon     => AccountRole::CogsSubkontraktor,
             self::BebanRetribusi  => AccountRole::OpexPajakPerizinan,
             self::BebanKantor     => AccountRole::OpexAdmin,
+            self::BebanDinas      => AccountRole::OpexPerjalananDinas,
             self::BebanPenyusutan => AccountRole::OpexPenyusutan,
             self::PendapatanLain  => AccountRole::RevenueLain,
             self::BayarUtang      => AccountRole::PayableVendor,
@@ -106,7 +110,7 @@ enum QuickTransactionType: string
     {
         return match ($this) {
             self::BebanSolar, self::BebanGaji, self::BebanUangJalan, self::BebanSparepart, self::BebanMob,
-            self::BebanSubkon, self::BebanRetribusi, self::BebanKantor,
+            self::BebanSubkon, self::BebanRetribusi, self::BebanKantor, self::BebanDinas,
             self::BebanPenyusutan, self::Prive       => 'debit',
             self::PendapatanLain, self::SetorModal   => 'kredit',
             self::BayarUtang                         => 'debit', // 221100 di Dr (mengurangi utang)
@@ -127,7 +131,8 @@ enum QuickTransactionType: string
             // 'karyawan' = belum dibayar ke karyawan (gaji/uang jalan terutang, atau
             // karyawan menalangi biaya) → jadi Hutang ke Karyawan di menu Hutang & Cicilan.
             self::BebanSolar, self::BebanUangJalan, self::BebanSparepart, self::BebanMob,
-            self::BebanSubkon, self::BebanKantor    => ['kas', 'bank', 'utang', 'karyawan'],
+            self::BebanSubkon, self::BebanKantor,
+            self::BebanDinas                         => ['kas', 'bank', 'utang', 'karyawan'],
 
             self::BebanGaji, self::BebanRetribusi   => ['kas', 'bank', 'karyawan'],
 
@@ -206,7 +211,8 @@ enum QuickTransactionType: string
     {
         return match ($this) {
             self::BebanSolar, self::BebanGaji, self::BebanUangJalan, self::BebanSparepart, self::BebanMob,
-            self::BebanSubkon, self::BebanRetribusi, self::BebanKantor      => 'BBK', // bukti bank/kas keluar
+            self::BebanSubkon, self::BebanRetribusi, self::BebanKantor,
+            self::BebanDinas                                                 => 'BBK', // bukti bank/kas keluar
             self::BebanPenyusutan                                            => 'JM',  // jurnal memorial
             self::PendapatanLain, self::SetorModal                           => 'BKM', // bukti kas masuk
             self::BayarUtang, self::Prive                                    => 'BBK',

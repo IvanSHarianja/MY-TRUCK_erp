@@ -2,9 +2,14 @@ Cara cepat mencatat transaksi rutin **tanpa menyusun jurnal debit/kredit sendiri
 
 ### Jenis transaksi
 
-- **Beban**: Solar/BBM, Gaji & Tunjangan, Uang Jalan & Premi Supir/Operator, Maintenance & Sparepart, Mobilisasi/Demobilisasi, Subkontraktor, Pajak & Perizinan, Administrasi & Umum, Penyusutan (penyesuaian).
+- **Beban**: Solar/BBM, Gaji & Tunjangan, Uang Jalan & Premi Supir/Operator, Maintenance & Sparepart, Mobilisasi/Demobilisasi, Subkontraktor, Pajak & Perizinan, Administrasi & Umum, Perjalanan Dinas, Penyusutan (penyesuaian).
 - **Penerimaan**: Pendapatan Lain-lain, Setoran Modal Pemilik.
 - **Lainnya**: Pembayaran Utang Usaha, Pengambilan Pribadi (Prive).
+
+**Perjalanan dinas** (transport, tiket, hotel, uang harian, makan selama dinas) dicatat dengan jenis **Beban Perjalanan Dinas**. Biayanya masuk akun sendiri (552900, atau akun "Perjalanan Dinas" milik PT bila COA hasil import), jadi terlihat terpisah di Laba Rugi, Buku Besar, dan Arus Kas LAK (baris *Biaya Perjalanan Dinas*).
+- **Lini Bisnis**: lini yang diurus, atau UMUM untuk urusan kantor.
+- Karyawan memakai uang pribadi dulu → metode **Belum dibayar ke karyawan**. Penggantiannya dibayar dari menu Hutang & Cicilan.
+- Tulis tujuan & rinciannya di Keterangan (mis. "Dinas ke Semarang — tiket, hotel 2 malam") dan lampirkan nota.
 
 ### Cara input
 

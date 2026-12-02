@@ -13,7 +13,7 @@ Daftar Akun (Chart of Accounts / COA) adalah fondasi semua pencatatan. Setiap tr
 | **331xxx** | Ekuitas | 331100 Modal, 331200 Prive, 331300 Laba Ditahan |
 | **441xxx** | Pendapatan | 441100 Sewa Alat Berat, 441200 Ritase, 441300 Material |
 | **551xxx** | Beban Pokok (HPP) | 551100 BBM, 551200 Premi & Uang Jalan, 551400 Maintenance |
-| **552xxx – 553xxx** | Beban Operasional | 552100 Penyusutan, 552200 Gaji, 552500 Administrasi |
+| **552xxx – 553xxx** | Beban Operasional | 552100 Penyusutan, 552200 Gaji, 552500 Administrasi, 552900 Perjalanan Dinas |
 
 Sub-akun memakai kode induk + nomor urut: **111100-01**, **111100-02**, dst.
 

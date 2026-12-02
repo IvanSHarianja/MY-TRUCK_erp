@@ -90,6 +90,7 @@ enum AccountRole: string
     case OpexPajakPerizinan      = 'opex_pajak_perizinan';    // 552600
     case OpexBunga               = 'opex_bunga';              // 552700
     case OpexKerugianPiutang     = 'opex_kerugian_piutang';   // 552800
+    case OpexPerjalananDinas     = 'opex_perjalanan_dinas';   // 552900 transport, hotel, uang harian dinas
     case OpexLain                = 'opex_lain';               // 553000 (beban lain-lain / non-operasi)
 
     // === PAJAK PENGHASILAN ===
@@ -159,6 +160,7 @@ enum AccountRole: string
             self::OpexPajakPerizinan   => 'Beban Pajak & Perizinan',
             self::OpexBunga            => 'Beban Bunga Leasing / Bank',
             self::OpexKerugianPiutang  => 'Beban Kerugian Piutang',
+            self::OpexPerjalananDinas  => 'Beban Perjalanan Dinas',
             self::OpexLain             => 'Beban Lain-lain',
             self::BebanPajakPenghasilan => 'Beban Pajak Penghasilan (PPh)',
             self::ClosingIkhtisar      => 'Ikhtisar Laba Rugi',
@@ -209,7 +211,7 @@ enum AccountRole: string
             in_array($this, [
                 self::OpexPenyusutan, self::OpexGaji, self::OpexAsuransiArmada, self::OpexSewaKantor,
                 self::OpexAdmin, self::OpexPajakPerizinan,
-                self::OpexKerugianPiutang,
+                self::OpexKerugianPiutang, self::OpexPerjalananDinas,
             ], true) => '8. Beban Operasional',
 
             in_array($this, [
@@ -292,6 +294,7 @@ enum AccountRole: string
             '552600' => self::OpexPajakPerizinan->value,
             '552700' => self::OpexBunga->value,
             '552800' => self::OpexKerugianPiutang->value,
+            '552900' => self::OpexPerjalananDinas->value,
             '553000' => self::OpexLain->value,
             '554100' => self::BebanPajakPenghasilan->value,
             // Penutup
@@ -364,7 +367,7 @@ enum AccountRole: string
             // Beban Operasional
             self::OpexPenyusutan, self::OpexGaji, self::OpexAsuransiArmada,
             self::OpexSewaKantor, self::OpexAdmin, self::OpexPajakPerizinan,
-            self::OpexKerugianPiutang                         => 'beban_operasional',
+            self::OpexKerugianPiutang, self::OpexPerjalananDinas => 'beban_operasional',
 
             // Beban di luar usaha utama (SAK EMKM/ETAP: di bawah Laba Usaha)
             self::OpexBunga, self::OpexLain                   => 'beban_lain',
@@ -614,6 +617,8 @@ enum AccountRole: string
             'bunga leasing'                 => self::OpexBunga,
             'bunga bank'                    => self::OpexBunga,
             'kerugian piutang'              => self::OpexKerugianPiutang,
+            'perjalanan dinas'              => self::OpexPerjalananDinas,
+            'biaya dinas'                   => self::OpexPerjalananDinas,
             'beban lain'                    => self::OpexLain,
 
             // === Penutup ===
