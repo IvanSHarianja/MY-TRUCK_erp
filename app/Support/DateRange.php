@@ -24,10 +24,12 @@ final class DateRange
         [$this->from, $this->to] = $a->lte($b) ? [$a, $b] : [$b, $a];
     }
 
-    /** Dari isian form / query string; kosong → awal bulan ini s.d. hari ini. */
+    /** Dari isian form / query string; "sampai" kosong → hari ini, "dari" kosong → awal bulan "sampai". */
     public static function fromInput(mixed $from, mixed $to): self
     {
-        return new self($from ?: now()->startOfMonth(), $to ?: now());
+        $to = $to ?: now();
+
+        return new self($from ?: Carbon::parse($to)->startOfMonth(), $to);
     }
 
     /** Satu bulan (atau setahun bila $month null) — padanan filter Tahun/Bulan lama. */

@@ -50,7 +50,7 @@ class AssetDepreciation extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->initDateRange();
+        $this->initDateRange(asOf: true);
 
         $this->form->fill([
             ...$this->dateRangeState(),

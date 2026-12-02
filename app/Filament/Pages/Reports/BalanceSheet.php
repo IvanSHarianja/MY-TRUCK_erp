@@ -59,7 +59,7 @@ class BalanceSheet extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->initDateRange();
+        $this->initDateRange(asOf: true);
         $tenant      = Filament::getTenant();
 
         $this->form->fill([

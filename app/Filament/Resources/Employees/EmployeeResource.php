@@ -43,6 +43,7 @@ class EmployeeResource extends Resource
         return [
             'index'  => ListEmployees::route('/'),
             'create' => CreateEmployee::route('/create'),
+            'import' => Pages\ImportEmployees::route('/import'),
             'edit'   => EditEmployee::route('/{record}/edit'),
         ];
     }

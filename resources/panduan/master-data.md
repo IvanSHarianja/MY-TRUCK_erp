@@ -23,6 +23,21 @@ Tombol **Import Excel** di halaman Klien dan Vendor memasukkan banyak data sekal
 
 Operator alat berat dan supir dump truck. Dipilih saat input jam kerja (rental) atau ritase (armada).
 
+**Import dari Excel:** tombol **Import Excel** di daftar Karyawan → unggah → periksa pratinjau → **Import**.
+
+| Kolom di Excel | Dibaca sebagai |
+|---|---|
+| **NAMA** (wajib) | Nama karyawan |
+| **JABATAN** / POSISI | Posisi: *Opt/Operator* → Operator, *Driver/Supir/Sopir* → Driver, *Admin/Keuangan/Staf* → Admin, *Mekanik*, *Mandor*; kosong atau lainnya → Lainnya |
+| **TUGAS** / UNIT | Dicocokkan ke **Armada & Alat Berat** lewat kode unit (DT 002), nopol (R 1855 BS), atau nama unit → *Aset yang Ditugaskan* |
+| NIK | Bila kosong dibuat otomatis per posisi: DRV-001, OPR-001, ADM-001, MKN-001, MDR-001, KRY-001 (melanjutkan nomor yang sudah ada) |
+| TELEPON / HP, TANGGAL MASUK | Opsional |
+
+- Kolom NO dan judul di atas tabel boleh ada.
+- Nama atau NIK yang sudah ada **dilewati**, tidak ditimpa, jadi import aman diulang.
+- Unit yang tidak ditemukan ditandai *Unit belum terhubung*. Karyawannya tetap diimpor; pilih unitnya lewat **Edit** setelah unit itu didaftarkan.
+- Import unit di **Armada & Alat Berat** lebih dulu supaya kolom TUGAS bisa langsung terhubung.
+
 ### Lini Bisnis
 
 RENT, ARMD, MATL, BONG, dan UMUM. Setiap jurnal ditandai lini bisnisnya sehingga laporan **Laba Rugi per Lini** bisa memisahkan kinerja tiap lini. Biasanya tidak perlu diubah setelah setup awal.

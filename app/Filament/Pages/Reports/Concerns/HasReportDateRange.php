@@ -19,9 +19,10 @@ trait HasReportDateRange
 
     public ?string $sampai = null;
 
-    protected function initDateRange(): void
+    /** $asOf: laporan posisi (satu tanggal) — "dari" dikosongkan supaya tidak pernah ikut terpakai. */
+    protected function initDateRange(bool $asOf = false): void
     {
-        $this->dari = now()->startOfMonth()->toDateString();
+        $this->dari = $asOf ? null : now()->startOfMonth()->toDateString();
         $this->sampai = now()->toDateString();
         $this->syncYearMonth();
     }
