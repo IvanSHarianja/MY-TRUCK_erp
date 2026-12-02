@@ -20,6 +20,13 @@ use Illuminate\Support\Str;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Cache jenis aset per company_id — id PT berulang antar tes (database di-reset).
+        \App\Support\AssetTypeCatalog::flush();
+    }
+
     use RefreshDatabase;
 
     /**

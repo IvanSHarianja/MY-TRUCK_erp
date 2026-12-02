@@ -62,11 +62,10 @@ class AssetLedgerService
             }
         }
 
-        return match ($asset->type) {
-            'dump_truck', 'excavator', 'bulldozer', 'wheel_loader' => Account::findByRoleOrCode(AccountRole::FixedAssetArmada, '112100', $asset->company_id),
-            'kendaraan_operasional' => Account::findByRoleOrCode(AccountRole::FixedAssetKendaraan, '112120', $asset->company_id),
-            default => Account::findByRoleOrCode(AccountRole::FixedAssetKantor, '112110', $asset->company_id),
-        };
+        // Menurut kelompok jenis aset (alat berat / armada → Armada & Alat Berat, dst).
+        [$role, $code] = \App\Support\AssetTypeCatalog::fixedAccount((int) $asset->company_id, $asset->type);
+
+        return Account::findByRoleOrCode($role, $code, $asset->company_id);
     }
 
     /** Sama dengan akun akumulasi yang dipakai DepreciationService. */

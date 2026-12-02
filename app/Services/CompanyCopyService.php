@@ -66,6 +66,9 @@ class CompanyCopyService
         DB::transaction(function () use ($source, $target, $include) {
             $this->copyAccounts($source, $target);
             $this->copyRows(BusinessUnit::class, $source, $target, ['code', 'name', 'description', 'color', 'is_active'], 'business_units');
+            // Jenis Aset (termasuk jenis tambahan PT sumber). Lini default tidak disalin (id berbeda per PT).
+            $this->copyRows(\App\Models\AssetType::class, $source, $target,
+                ['code', 'name', 'kelompok', 'prefix', 'usage_unit', 'default_life_months', 'keywords', 'is_active', 'sort'], 'asset_types');
 
             if (in_array('materials', $include, true)) {
                 $this->copyRows(Material::class, $source, $target,

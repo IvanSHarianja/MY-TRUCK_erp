@@ -30,7 +30,6 @@ class SopMasterData
     private const MIRROR_NOTE = 'Salinan statis dari MY-TRUCK (pengganti IMPORTRANGE) — jangan diedit; perbarui dengan export ulang.';
 
     /** Kode akun akumulasi bawaan SOP per jenis unit (sama dengan rumus Master Unit!S). */
-    private const HEAVY_TYPES = ['dump_truck', 'excavator', 'bulldozer', 'wheel_loader'];
 
     /** @var array<string, Collection> memo per company+periode */
     private array $memo = [];
@@ -88,7 +87,7 @@ class SopMasterData
                     };
                     $a->umur        = $umur;
                     $a->tarif       = $umur > 0 ? round(((float) $a->purchase_price - (float) $a->salvage_value) / $umur, 0) : null;
-                    $a->akun_akum   = in_array($a->type, self::HEAVY_TYPES, true) ? 112105 : ($a->type === 'kendaraan_operasional' ? 112125 : 112115);
+                    $a->akun_akum   = (int) \App\Support\AssetTypeCatalog::akumulasiCode((int) $a->company_id, $a->type);
                     $a->akumulasi   = round((float) ($akumulasi[$a->id] ?? 0), 2);
                     $a->status_sop  = match ($a->status) {
                         'maintenance' => 'Maintenance',

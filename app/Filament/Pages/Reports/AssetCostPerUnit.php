@@ -94,14 +94,7 @@ class AssetCostPerUnit extends Page implements HasForms
 
                 Select::make('type_filter')
                     ->label('Jenis Aset')
-                    ->options([
-                        null                    => 'Semua jenis',
-                        'dump_truck'            => 'Dump Truck',
-                        'excavator'             => 'Excavator',
-                        'bulldozer'             => 'Bulldozer',
-                        'wheel_loader'          => 'Wheel Loader',
-                        'kendaraan_operasional' => 'Kendaraan Operasional',
-                    ])
+                    ->options([null => 'Semua jenis'] + \App\Support\AssetTypeCatalog::options(\Filament\Facades\Filament::getTenant()->getKey()))
                     ->default(null)
                     ->live()
                     ->afterStateUpdated(fn ($state) => $this->typeFilter = $state ?: null),

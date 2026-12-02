@@ -62,7 +62,7 @@ class MobilizationsRelationManager extends RelationManager
 
                         return Asset::query()
                             ->when($tenant, fn ($q) => $q->where('company_id', $tenant->getKey()))
-                            ->whereIn('type', ['dump_truck', 'kendaraan_operasional', 'lainnya'])
+                            ->whereIn('type', \App\Support\AssetTypeCatalog::codesIn((int) \Filament\Facades\Filament::getTenant()?->getKey(), ['armada', 'kendaraan', 'lainnya']))
                             ->orderBy('asset_code')
                             ->get()
                             ->mapWithKeys(fn ($a) => [$a->id => "[{$a->asset_code}] {$a->name}"])

@@ -145,16 +145,7 @@ class IncomeStatementUnified extends Page implements HasForms
                 // Filter khusus tab Per Unit: pilih jenis aset.
                 Select::make('asset_type_filter')
                     ->label('Jenis Aset (Per Unit)')
-                    ->options([
-                        null                    => 'Semua jenis',
-                        'dump_truck'            => 'Dump Truck',
-                        'excavator'             => 'Excavator',
-                        'bulldozer'             => 'Bulldozer',
-                        'wheel_loader'          => 'Wheel Loader',
-                        'kendaraan_operasional' => 'Kendaraan Operasional',
-                        'peralatan_kantor'      => 'Peralatan Kantor',
-                        'lainnya'               => 'Lainnya',
-                    ])
+                    ->options([null => 'Semua jenis'] + \App\Support\AssetTypeCatalog::options(\Filament\Facades\Filament::getTenant()->getKey()))
                     ->default(null)
                     ->visible(fn (): bool => $this->activeTab === 'per_unit')
                     ->live()

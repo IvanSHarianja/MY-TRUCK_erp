@@ -46,6 +46,8 @@ class CompanyTemplateService
             $this->seedAccounts($company);
             $this->seedBusinessUnits($company);
             $this->seedMaterials($company);
+            // Jenis Aset bawaan (Master Data → Jenis Aset, 2026-12-02).
+            \App\Support\AssetTypeCatalog::seed($company->id);
         });
     }
 

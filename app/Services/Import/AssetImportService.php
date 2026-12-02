@@ -48,15 +48,6 @@ class AssetImportService
         'lainnya'               => 'Lainnya',
     ];
 
-    private const CODE_PREFIX = [
-        'dump_truck'            => 'DT',
-        'excavator'             => 'EXC',
-        'bulldozer'             => 'DZR',
-        'wheel_loader'          => 'WL',
-        'kendaraan_operasional' => 'KND',
-        'peralatan_kantor'      => 'KTR',
-        'lainnya'               => 'ALT',
-    ];
 
     private const COLUMNS = [
         'code'  => ['kode', 'kodeaset', 'kodeunit', 'nourut', 'nourutkend', 'nourutkendaraan', 'nounit', 'nolambung', 'nolambungunit'],
@@ -301,9 +292,9 @@ class AssetImportService
             $haystack = mb_strtolower($p['name'] . ' ' . $p['desc'] . ' ' . (is_string($p['price']) ? $p['price'] : ''));
 
             // Jenis
-            $type = $this->typeFromColumn($p['type']);
+            $type = $this->typeFromColumn($p['type'], $companyId);
             $typeGuessed = $type === null;
-            $type ??= $this->guessType($p['name'] . ' ' . $p['desc'], $p['group']);
+            $type ??= $this->guessType($p['name'] . ' ' . $p['desc'], $p['group'], $companyId);
 
             // Status: "Sudah dijual" bisa ada di kolom harga / keterangan
             $sold   = (bool) preg_match('/\b(di ?jual|terjual|sudah jual)\b/u', $haystack);
@@ -335,7 +326,9 @@ class AssetImportService
 
             // Umur ekonomis (tahun; angka > 40 dianggap sudah dalam bulan)
             $life = is_numeric($p['life']) && (float) $p['life'] > 0 ? (float) $p['life'] : null;
-            $lifeMonths = $life === null ? self::DEFAULT_LIFE_MONTHS : (int) round($life > 40 ? $life : $life * 12);
+            $lifeMonths = $life === null
+                ? (\App\Support\AssetTypeCatalog::get($companyId, $type)['life'] ?? null) ?: self::DEFAULT_LIFE_MONTHS
+                : (int) round($life > 40 ? $life : $life * 12);
 
             $code  = $p['code'] !== null ? mb_substr($p['code'], 0, 20) : null;
             $plate = $p['plate'] !== null ? mb_substr($p['plate'], 0, 20) : null;
@@ -380,7 +373,7 @@ class AssetImportService
                 'code_generated' => false,
                 'name'           => mb_substr($p['name'], 0, 255),
                 'type'           => $type,
-                'type_label'     => self::TYPES[$type],
+                'type_label'     => \App\Support\AssetTypeCatalog::label($companyId, $type),
                 'type_guessed'   => $typeGuessed,
                 'plate'          => $plate,
                 'purchase_date'  => $date->toDateString(),
@@ -389,7 +382,7 @@ class AssetImportService
                 'life_months'    => $lifeMonths,
                 'akumulasi_awal' => $akumulasiAwal,
                 'status'         => $status,
-                'bu'             => $this->businessUnitCode($type, $p['group']),
+                'bu'             => $this->businessUnitCode($companyId, $type, $p['group']),
                 'missing'        => $missing,
                 'notes'          => implode(' ', $notes),
                 'skip'           => $skip,
@@ -413,7 +406,7 @@ class AssetImportService
         // tercatat, supaya tidak bertabrakan dengan kode baris berikutnya.
         foreach ($rows as &$r) {
             if ($r['code'] === null && $r['skip'] === null) {
-                $prefix = self::CODE_PREFIX[$r['type']];
+                $prefix = \App\Support\AssetTypeCatalog::prefix($companyId, $r['type']);
                 $n = 1;
                 while (isset($codes[$this->key($candidate = sprintf('%s-%03d', $prefix, $n))])) {
                     $n++;
@@ -428,15 +421,39 @@ class AssetImportService
         return $rows;
     }
 
-    private function typeFromColumn(?string $value): ?string
+    /** Kolom JENIS di file → kode jenis (nama / kode jenis di Master Data → Jenis Aset). */
+    private function typeFromColumn(?string $value, int $companyId = 0): ?string
     {
         if ($value === null) {
             return null;
         }
-        $v = mb_strtolower($value);
-        foreach (self::TYPES as $key => $label) {
-            if ($v === $key || $v === mb_strtolower($label)) {
-                return $key;
+        $v = mb_strtolower(trim($value));
+        foreach (\App\Support\AssetTypeCatalog::all($companyId) as $code => $t) {
+            if ($v === $code || $v === mb_strtolower($t['name'])) {
+                return $code;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Jenis tambahan PT (Master Data → Jenis Aset) yang nama atau kata kuncinya
+     * muncul di nama unit, mis. "Vibro SV 512 D" → Vibro Roller (kata kunci "vibro").
+     */
+    private function customType(int $companyId, string $text): ?string
+    {
+        $t = ' ' . mb_strtolower(preg_replace('/[^\pL\pN]+/u', ' ', $text)) . ' ';
+        foreach (\App\Support\AssetTypeCatalog::all($companyId) as $code => $type) {
+            if (isset(\App\Support\AssetTypeCatalog::BUILTIN[$code]) || ! $type['is_active']) {
+                continue;
+            }
+            $words = array_filter(array_map('trim', explode(',', mb_strtolower($type['name'] . ',' . (string) $type['keywords']))));
+            foreach ($words as $w) {
+                $w = trim(preg_replace('/[^\pL\pN]+/u', ' ', $w));
+                if ($w !== '' && mb_strlen($w) >= 3 && str_contains($t, ' ' . $w . ' ')) {
+                    return $code;
+                }
             }
         }
 
@@ -444,8 +461,12 @@ class AssetImportService
     }
 
     /** Jenis aset dari nama/keterangan; tabel asal (kendaraan / alat berat) jadi penentu terakhir. */
-    public function guessType(string $text, ?string $group): string
+    public function guessType(string $text, ?string $group, int $companyId = 0): string
     {
+        // Jenis tambahan PT lebih dulu (lebih spesifik dari tebakan bawaan).
+        if ($companyId && ($custom = $this->customType($companyId, $text))) {
+            return $custom;
+        }
         $t = mb_strtolower($text);
 
         return match (true) {
@@ -461,14 +482,14 @@ class AssetImportService
     }
 
     /** Lini bisnis default: truk → ARMD, alat berat → RENT (termasuk roller/vibro di tabel alat berat). */
-    private function businessUnitCode(string $type, ?string $group): string
+    private function businessUnitCode(int $companyId, string $type, ?string $group): string
     {
-        return match (true) {
-            $type === 'dump_truck'                                             => 'ARMD',
-            in_array($type, ['excavator', 'bulldozer', 'wheel_loader'], true)  => 'RENT',
-            $group === 'alat_berat'                                            => 'RENT',
-            default                                                            => 'UMUM',
-        };
+        // Jenis "Lainnya" di tabel alat berat tetap RENT; selain itu ikut Jenis Aset.
+        if (\App\Support\AssetTypeCatalog::kelompok($companyId, $type) === 'lainnya' && $group === 'alat_berat') {
+            return 'RENT';
+        }
+
+        return \App\Support\AssetTypeCatalog::businessUnitCode($companyId, $type);
     }
 
     private function groupFromTitle(string $title): ?string
@@ -488,11 +509,7 @@ class AssetImportService
 
     private function assetAccount(int $companyId, string $type): ?Account
     {
-        [$role, $code] = match ($type) {
-            'kendaraan_operasional' => [AccountRole::FixedAssetKendaraan, '112120'],
-            'peralatan_kantor'      => [AccountRole::FixedAssetKantor, '112110'],
-            default                 => [AccountRole::FixedAssetArmada, '112100'],
-        };
+        [$role, $code] = \App\Support\AssetTypeCatalog::fixedAccount($companyId, $type);
 
         // Kendaraan/kantor tanpa akun khusus → akun Armada & Alat Berat.
         return Account::findByRoleOrCode($role, $code, $companyId)

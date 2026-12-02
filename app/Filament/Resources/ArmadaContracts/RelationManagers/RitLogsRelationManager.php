@@ -46,7 +46,7 @@ class RitLogsRelationManager extends RelationManager
                     ->options(function () {
                         $tenant = Filament::getTenant();
                         $query = Asset::query()
-                            ->whereIn('type', ['dump_truck', 'kendaraan_operasional']);
+                            ->whereIn('type', \App\Support\AssetTypeCatalog::codesIn((int) \Filament\Facades\Filament::getTenant()?->getKey(), ['armada', 'kendaraan']));
                         if ($tenant) {
                             $query->where('company_id', $tenant->getKey());
                         }

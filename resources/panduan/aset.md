@@ -38,6 +38,30 @@ Setiap aset ber-harga punya satu jurnal perolehan (No. Bukti **AST-{nomor}**) su
 - **Aset yang terdaftar sebelum fitur ini** belum berjurnal. Buka **Laporan Keuangan → Rekonsiliasi Buku Besar** lalu klik **Catat aset lama ke Neraca** (semua dicatat sebagai Aset lama). Aset yang sebenarnya dibeli tunai/kredit setelah memakai MY-TRUCK: isi cara perolehannya satu per satu lewat **Edit**.
 - **Ekuitas Saldo Awal** (331500) menampung lawan semua saldo awal. Setelah seluruh saldo awal masuk, akuntan dapat memindahkannya ke Modal / Laba Ditahan lewat Jurnal Umum.
 
+### Jenis Aset
+
+Daftar jenis di form aset diambil dari **Master Data → Jenis Aset**. Bila unit tidak cocok dengan jenis yang ada (mis. Vibro Roller, Self Loader, Motor Grader, Genset, Crane), **tambahkan jenis baru**, jangan pilih *Lainnya*. Bisa lewat menu Jenis Aset, atau tombol **+** di samping dropdown Jenis Aset pada form aset.
+
+| Isian | Fungsi |
+|---|---|
+| **Kelompok** | Menentukan perlakuan akuntansi (lihat tabel di bawah) |
+| Kode Singkat | Awalan kode aset otomatis saat import, mis. VBR → VBR-001 |
+| Lini Bisnis Default | Kosong = ikut kelompok |
+| Satuan Pemakaian | per jam / rit / hari untuk laporan Biaya per Unit; kosong = ikut kelompok |
+| Umur Ekonomis Default | Dipakai import Excel bila file tidak punya kolom umur |
+| Kata Kunci Import | Mis. *vibro, roller*: import Excel mengenali unit yang namanya mengandung kata ini |
+
+| Kelompok | Akun aset tetap | Akumulasi penyusutan | Lini default | Satuan |
+|---|---|---|---|---|
+| Alat Berat | Aset Tetap — Armada & Alat Berat | Akumulasi Armada | RENT | jam |
+| Armada / Angkutan | Aset Tetap — Armada & Alat Berat | Akumulasi Armada | ARMD | rit |
+| Kendaraan Operasional | Aset Tetap — Kendaraan | Akumulasi Kendaraan | UMUM | – |
+| Peralatan Kantor / Lainnya | Aset Tetap — Peralatan | Akumulasi Peralatan | UMUM | – |
+
+- Jenis baru langsung muncul di form aset, filter laporan (Penyusutan, Biaya per Unit, Laba Rugi per Unit), dan pilihan unit di kontrak: kelompok Alat Berat → Kontrak Rental; Armada/Kendaraan → ritase & mobilisasi.
+- **Kelompok terkunci** setelah jenis dipakai aset, karena mengubahnya akan memindahkan akun aset & akumulasi yang sudah dijurnal. Nama, lini default, satuan, dan kata kunci tetap bisa diubah.
+- Jenis yang sudah dipakai tidak bisa dihapus, hanya dinonaktifkan (hilang dari dropdown, aset lamanya tetap). Tujuh jenis bawaan tidak bisa dihapus.
+
 ### Metode penyusutan
 
 | Metode | Kapan dipakai | Kapan dijurnal |

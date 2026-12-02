@@ -46,7 +46,7 @@ final class UserGuide
             Resources\Employees\EmployeeResource::class,
             Resources\BusinessUnits\BusinessUnitResource::class,
         ]],
-        ['key' => 'aset', 'group' => 'Master Data', 'title' => 'Armada & Alat Berat', 'pages' => [Resources\Assets\AssetResource::class]],
+        ['key' => 'aset', 'group' => 'Master Data', 'title' => 'Armada & Alat Berat', 'pages' => [Resources\Assets\AssetResource::class, Resources\AssetTypes\AssetTypeResource::class]],
         ['key' => 'material', 'group' => 'Master Data', 'title' => 'Material: Stok, Pembelian & Penjualan', 'pages' => [
             Resources\Materials\MaterialResource::class,
             Resources\MaterialPurchases\MaterialPurchaseResource::class,

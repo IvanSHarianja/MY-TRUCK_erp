@@ -42,17 +42,31 @@ class AssetForm
                     ->label('Jenis Aset')
                     ->disabled(fn (?Asset $record): bool => self::locked($record))
                     ->dehydrated(true)
-                    ->options([
-                        'dump_truck'            => 'Dump Truck',
-                        'excavator'             => 'Excavator',
-                        'bulldozer'             => 'Bulldozer',
-                        'wheel_loader'          => 'Wheel Loader',
-                        'kendaraan_operasional' => 'Kendaraan Operasional',
-                        'peralatan_kantor'      => 'Peralatan Kantor',
-                        'lainnya'               => 'Lainnya',
-                    ])
+                    // Daftar dari Master Data → Jenis Aset (bisa ditambah per PT, 2026-12-02).
+                    ->options(fn (?Asset $record): array => \App\Support\AssetTypeCatalog::options(
+                        Filament::getTenant()?->getKey() ?? 0, $record?->type))
+                    ->searchable()
                     ->required()
-                    ->native(false),
+                    ->native(false)
+                    ->live()
+                    ->helperText(fn (Get $get): ?string => $get('type')
+                        ? 'Kelompok: ' . (\App\Support\AssetTypeCatalog::KELOMPOK[\App\Support\AssetTypeCatalog::kelompok(Filament::getTenant()?->getKey() ?? 0, $get('type'))] ?? '-')
+                            . ' — menentukan akun aset tetap, akumulasi penyusutan & lini default.'
+                        : 'Jenis belum ada? Klik + untuk menambah (mis. Vibro Roller, Self Loader).')
+                    // Tambah jenis baru langsung dari form aset.
+                    ->createOptionForm(\App\Filament\Resources\AssetTypes\AssetTypeResource::fields())
+                    ->createOptionUsing(function (array $data): string {
+                        $companyId = Filament::getTenant()->getKey();
+                        abort_unless(\App\Filament\Resources\AssetTypes\AssetTypeResource::canCreate(), 403);
+                        $type = \App\Models\AssetType::create($data + [
+                            'company_id' => $companyId,
+                            'code'       => \App\Support\AssetTypeCatalog::codeFor($companyId, (string) $data['name']),
+                            'sort'       => 500,
+                        ]);
+
+                        return $type->code;
+                    })
+                    ->createOptionModalHeading('Tambah Jenis Aset'),
 
                 TextInput::make('plate_number')
                     ->label('Nomor Polisi')

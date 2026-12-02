@@ -234,7 +234,7 @@ class MaterialSaleForm
                             ->native(false)
                             ->searchable()
                             ->options(fn () => \App\Models\Asset::query()
-                                ->whereIn('type', ['dump_truck', 'kendaraan_operasional'])
+                                ->whereIn('type', \App\Support\AssetTypeCatalog::codesIn((int) \Filament\Facades\Filament::getTenant()?->getKey(), ['armada', 'kendaraan']))
                                 ->orderBy('asset_code')->get()
                                 ->mapWithKeys(fn ($a) => [$a->id => "[{$a->asset_code}] {$a->name}"])->all()),
 

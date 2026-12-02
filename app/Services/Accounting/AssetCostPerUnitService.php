@@ -223,24 +223,21 @@ class AssetCostPerUnitService
                 DepreciationMethod::PerRit  => 'rit',
                 DepreciationMethod::PerDay  => 'hari',
                 default                     => null, // straight_line → fallthrough
-            } ?? $this->channelFromType($asset->type, $totalJam, $totalRit);
+            } ?? $this->channelFromType((int) $asset->company_id, $asset->type, $totalJam, $totalRit);
         }
 
-        return $this->channelFromType($asset->type, $totalJam, $totalRit);
+        return $this->channelFromType((int) $asset->company_id, $asset->type, $totalJam, $totalRit);
     }
 
-    private function channelFromType(?string $type, float $totalJam, float $totalRit): ?string
+    private function channelFromType(int $companyId, ?string $type, float $totalJam, float $totalRit): ?string
     {
         // Kalau ada aktivitas aktual, prioritaskan berdasar itu (paling akurat)
         if ($totalJam > 0 && $totalRit == 0) return 'jam';
         if ($totalRit > 0 && $totalJam == 0) return 'rit';
 
         // Kalau dua-duanya 0 atau dua-duanya ada → tebakan berbasis type
-        return match ($type) {
-            'dump_truck'                             => 'rit',
-            'excavator', 'bulldozer', 'wheel_loader' => 'jam',
-            default                                  => null,
-        };
+        // Satuan pemakaian jenis aset (isian Jenis Aset, kalau kosong menurut kelompok).
+        return \App\Support\AssetTypeCatalog::usageUnit($companyId, $type);
     }
 
     public static function channelLabel(?string $channel): string
@@ -255,16 +252,8 @@ class AssetCostPerUnitService
 
     public static function typeLabel(?string $type): string
     {
-        return match ($type) {
-            'dump_truck'            => 'Dump Truck',
-            'excavator'             => 'Excavator',
-            'bulldozer'             => 'Bulldozer',
-            'wheel_loader'          => 'Wheel Loader',
-            'kendaraan_operasional' => 'Kendaraan Op.',
-            'peralatan_kantor'      => 'Peralatan Kantor',
-            'lainnya'               => 'Lainnya',
-            default                 => ucwords(str_replace('_', ' ', (string) $type)),
-        };
+        // Nama dari Master Data → Jenis Aset PT aktif.
+        return \App\Support\AssetTypeCatalog::labelCurrent($type);
     }
 
     private function periodLabel(int $year, int $month): string

@@ -83,6 +83,23 @@ class QuickTransaction extends Page implements HasForms, HasTable
         ]);
     }
 
+    /** Jenis induk dari pilihan dropdown (bawaan atau "akun:{id}" dari COA). */
+    protected function typeOf(mixed $value): ?QuickTransactionType
+    {
+        return app(QuickTransactionService::class)->resolveType(Filament::getTenant(), $value === null ? null : (string) $value)[0] ?? null;
+    }
+
+    /** Boleh ditandai unit: jenis bawaan tertentu, atau akun HPP dari COA. */
+    protected function allowsAssetFor(mixed $value): bool
+    {
+        $resolved = app(QuickTransactionService::class)->resolveType(Filament::getTenant(), $value === null ? null : (string) $value);
+        if (! $resolved) {
+            return false;
+        }
+
+        return $resolved[1] ? $resolved[1]->sub_category === 'beban_hpp' : $resolved[0]->allowsAsset();
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -104,18 +121,22 @@ class QuickTransaction extends Page implements HasForms, HasTable
                         Select::make('type')
                             ->label('Jenis Transaksi')
                             ->native(false)
-                            ->options(collect(QuickTransactionType::cases())
-                                ->mapWithKeys(fn ($c) => [$c->value => $c->label()]))
+                            // Jenis bawaan + semua akun beban/pendapatan lain di COA PT ini
+                            // (masukan 2026-12-02) — akun baru di Daftar Akun langsung muncul.
+                            ->options(fn (): array => app(QuickTransactionService::class)->typeOptions(Filament::getTenant()))
+                            ->searchable()
+                            ->helperText('Tidak ada di daftar? Tambahkan akunnya di Daftar Akun (COA) — otomatis muncul di sini.')
                             ->required()
                             ->live()
                             ->afterStateUpdated(function ($state, callable $set) {
-                                $type = QuickTransactionType::tryFrom((string) $state);
+                                $type = $this->typeOf($state);
                                 if (! $type) return;
                                 $allowed = $type->allowedMethods();
                                 $set('method', $allowed[0] ?? null);
                                 $set('counter_account_id', null);
-                                if (! $type->allowsAsset()) {
+                                if (! $this->allowsAssetFor($state)) {
                                     $set('asset_id', null);
+                                    $set('split_units', false);
                                 }
                             }),
 
@@ -123,7 +144,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             ->label('Metode / Sumber Dana')
                             ->native(false)
                             ->options(function (callable $get): array {
-                                $type = QuickTransactionType::tryFrom((string) $get('type'));
+                                $type = $this->typeOf($get('type'));
                                 if (! $type) return [];
                                 $labels = [
                                     'kas'    => 'Tunai (Kas)',
@@ -147,7 +168,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
 
                         Select::make('counter_account_id')
                             ->label(function (callable $get): string {
-                                $type = QuickTransactionType::tryFrom((string) $get('type'));
+                                $type = $this->typeOf($get('type'));
                                 if ($type?->isPenyusutan()) return 'Kategori Akumulasi Penyusutan';
                                 return match ($get('method')) {
                                     'kas', 'bank' => 'Akun Kas / Bank',
@@ -157,7 +178,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 };
                             })
                             ->options(function (callable $get): array {
-                                $type = QuickTransactionType::tryFrom((string) $get('type'));
+                                $type = $this->typeOf($get('type'));
                                 $method = (string) $get('method');
                                 if (! $type || ! $method) return [];
 
@@ -172,7 +193,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             ->searchable()
                             ->live()
                             ->helperText(function (callable $get): ?string {
-                                $type = QuickTransactionType::tryFrom((string) $get('type'));
+                                $type = $this->typeOf($get('type'));
                                 if ($type?->isPenyusutan()) {
                                     return 'Pilih kategori aset yang disusutkan. Jurnal nonkas: Beban Penyusutan → Akumulasi.';
                                 }
@@ -240,13 +261,13 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             ->searchable()
                             ->options(fn (): array => \App\Models\Asset::query()
                                 ->where('company_id', Filament::getTenant()->id)
-                                ->where(fn ($query) => $query->whereNull('type')->orWhere('type', '!=', 'peralatan_kantor'))
+                                ->where(fn ($query) => $query->whereNull('type')->orWhereNotIn('type', \App\Support\AssetTypeCatalog::codesIn(Filament::getTenant()->id, ['peralatan'])))
                                 ->orderBy('asset_code')
                                 ->get()
                                 ->mapWithKeys(fn (\App\Models\Asset $a) => [$a->id => "[{$a->asset_code}] {$a->name}"
                                     . ($a->plate_number ? " — {$a->plate_number}" : '')])
                                 ->all())
-                            ->visible(fn (callable $get): bool => (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset()
+                            ->visible(fn (callable $get): bool => (bool) $this->allowsAssetFor($get('type'))
                                 && ! $get('split_units'))
                             ->helperText('Isi bila biaya ini untuk satu unit tertentu (solar, gaji/uang jalan supir, servis) — '
                                 . 'masuk ke Laba Rugi per Unit dan laporan Biaya Standar vs Aktual.'),
@@ -256,7 +277,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             ->helperText('Mis. 1 invoice sparepart untuk beberapa armada / alat berat: isi nominal per unit, totalnya menjadi Nominal transaksi.')
                             ->live()
                             ->columnSpanFull()
-                            ->visible(fn (callable $get): bool => (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset())
+                            ->visible(fn (callable $get): bool => (bool) $this->allowsAssetFor($get('type')))
                             ->afterStateUpdated(fn ($state, callable $set) => $state ? $set('asset_id', null) : $set('allocations', [])),
 
                         \Filament\Forms\Components\Repeater::make('allocations')
@@ -273,7 +294,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 $set('amount', $total > 0 ? (int) $total : null);
                             })
                             ->visible(fn (callable $get): bool => (bool) $get('split_units')
-                                && (bool) QuickTransactionType::tryFrom((string) $get('type'))?->allowsAsset())
+                                && (bool) $this->allowsAssetFor($get('type')))
                             ->schema([
                                 Select::make('asset_id')
                                     ->label('Unit')
@@ -282,7 +303,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                     ->required()
                                     ->options(fn (): array => \App\Models\Asset::query()
                                         ->where('company_id', Filament::getTenant()->id)
-                                        ->where(fn ($query) => $query->whereNull('type')->orWhere('type', '!=', 'peralatan_kantor'))
+                                        ->where(fn ($query) => $query->whereNull('type')->orWhereNotIn('type', \App\Support\AssetTypeCatalog::codesIn(Filament::getTenant()->id, ['peralatan'])))
                                         ->orderBy('asset_code')
                                         ->get()
                                         ->mapWithKeys(fn (\App\Models\Asset $a) => [$a->id => "[{$a->asset_code}] {$a->name}"])
@@ -325,7 +346,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             ->label('Biaya Admin Transfer (opsional)')
                             ->rupiah()
                             ->visible(fn (callable $get): bool => in_array($get('method'), ['kas', 'bank'], true))
-                            ->helperText(fn (callable $get): string => QuickTransactionType::tryFrom((string) $get('type'))?->fixedSide() === 'kredit'
+                            ->helperText(fn (callable $get): string => $this->typeOf($get('type'))?->fixedSide() === 'kredit'
                                 ? 'Potongan bank atas dana masuk. Dicatat sebagai Beban Administrasi; kas yang diterima = Nominal − biaya admin.'
                                 : 'Mis. biaya transfer antar bank Rp 2.500. Dicatat sebagai Beban Administrasi; kas keluar = Nominal + biaya admin.'),
 
@@ -350,7 +371,8 @@ class QuickTransaction extends Page implements HasForms, HasTable
     {
         $state = $this->form->getState();
 
-        $type = QuickTransactionType::tryFrom((string) ($state['type'] ?? ''));
+        $resolved = app(QuickTransactionService::class)->resolveType(Filament::getTenant(), (string) ($state['type'] ?? ''));
+        [$type, $coaAccount] = $resolved ?? [null, null];
         if (! $type) {
             $this->addError('data.type', 'Jenis transaksi tidak valid.');
             return;
@@ -386,6 +408,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                 maintenanceType: $state['maintenance_type'] ?? null,
                 vendorId:       ! empty($state['vendor_id']) ? (int) $state['vendor_id'] : null,
                 adminFee:       in_array($state['method'] ?? null, ['kas', 'bank'], true) ? (float) ($state['admin_fee'] ?? 0) : 0,
+                account:        $coaAccount,
             );
 
             Notification::make()
@@ -398,7 +421,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
             // Reset bersih — sisakan hanya context yang masih relevan
             $this->form->fill([
                 'entry_date'       => $state['entry_date'],
-                'type'             => $type->value,
+                'type'             => $state['type'],
                 'method'           => $state['method'],
                 'business_unit_id' => $state['business_unit_id'] ?? null,
                 'counter_account_id' => null,

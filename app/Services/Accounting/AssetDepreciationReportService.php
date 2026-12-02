@@ -218,16 +218,8 @@ class AssetDepreciationReportService
      */
     public static function typeLabel(?string $type): string
     {
-        return match ($type) {
-            'dump_truck'            => 'Dump Truck',
-            'excavator'             => 'Excavator',
-            'bulldozer'             => 'Bulldozer',
-            'wheel_loader'          => 'Wheel Loader',
-            'kendaraan_operasional' => 'Kendaraan Op.',
-            'peralatan_kantor'      => 'Peralatan Kantor',
-            'lainnya'               => 'Lainnya',
-            default                 => ucwords(str_replace('_', ' ', (string) $type)),
-        };
+        // Nama dari Master Data → Jenis Aset PT aktif.
+        return \App\Support\AssetTypeCatalog::labelCurrent($type);
     }
 
     private function periodLabel(int $year, int $month): string

@@ -31,7 +31,7 @@ class AssetsTable
                     ->color(fn (Asset $record): ?string => self::incompleteNote($record) ? 'warning' : null),
                 TextColumn::make('type')
                     ->label('Jenis')
-                    ->formatStateUsing(fn (?string $state) => AssetImportService::TYPES[$state] ?? $state)
+                    ->formatStateUsing(fn (?string $state) => \App\Support\AssetTypeCatalog::labelCurrent($state))
                     ->badge(),
                 TextColumn::make('plate_number')
                     ->label('Nopol')
@@ -67,7 +67,7 @@ class AssetsTable
                     ->query(fn ($query) => $query->where('notes', 'like', '%' . AssetImportService::INCOMPLETE_MARKER . '%')),
                 SelectFilter::make('type')
                     ->label('Jenis')
-                    ->options(AssetImportService::TYPES),
+                    ->options(fn () => \App\Support\AssetTypeCatalog::options(\App\Support\AssetTypeCatalog::currentCompanyId())),
                 SelectFilter::make('status')
                     ->label('Status')
                     ->options([

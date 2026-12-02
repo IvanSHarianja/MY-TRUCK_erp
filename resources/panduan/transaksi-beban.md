@@ -6,6 +6,15 @@ Cara cepat mencatat transaksi rutin **tanpa menyusun jurnal debit/kredit sendiri
 - **Penerimaan**: Pendapatan Lain-lain, Setoran Modal Pemilik.
 - **Lainnya**: Pembayaran Utang Usaha, Pengambilan Pribadi (Prive).
 
+**Jenis dari COA PT.** Selain jenis bawaan di atas, dropdown **Jenis Transaksi** otomatis memuat semua akun beban dan pendapatan di Daftar Akun PT ini, dikelompokkan: *Beban Pokok / HPP*, *Beban Operasional & Administrasi*, *Beban Lain-lain*, *Pendapatan Usaha diterima tunai*, *Pendapatan Lain-lain*. Contoh: *[610007] Biaya Sumbangan*, *[500004] BPP Sewa truck*.
+
+- Akun baru yang ditambahkan di **Daftar Akun** (atau lewat import / update COA) langsung muncul. Akun yang dinonaktifkan atau dijadikan akun induk otomatis hilang.
+- Ketik di kotak pencarian dropdown untuk menemukan akun dengan cepat.
+- Akun beban dijurnal Dr akun itu / Cr kas, bank, utang, atau karyawan. Akun pendapatan dijurnal Dr kas/bank / Cr akun itu.
+- Akun **HPP** (sub-kategori Beban Pokok) wajib dialokasikan ke lini operasional (bukan UMUM) dan boleh ditandai ke **Unit**, termasuk *Satu nota untuk beberapa unit*.
+- Akun yang sudah dipakai jenis bawaan tidak diulang. Penyusutan tetap lewat jenis *Beban Penyusutan*.
+- Jenis bawaan hanya tampil bila akunnya ada di COA PT. Pada COA hasil import tanpa **Peran** akun, beri peran pada akunnya di Daftar Akun supaya fitur khususnya aktif (mis. riwayat pemeliharaan unit di *Beban Maintenance & Sparepart*, potong kasbon di *Gaji / Uang Jalan*).
+
 **Perjalanan dinas** (transport, tiket, hotel, uang harian, makan selama dinas) dicatat dengan jenis **Beban Perjalanan Dinas**. Biayanya masuk akun sendiri (552900, atau akun "Perjalanan Dinas" milik PT bila COA hasil import), jadi terlihat terpisah di Laba Rugi, Buku Besar, dan Arus Kas LAK (baris *Biaya Perjalanan Dinas*).
 - **Lini Bisnis**: lini yang diurus, atau UMUM untuk urusan kantor.
 - Karyawan memakai uang pribadi dulu → metode **Belum dibayar ke karyawan**. Penggantiannya dibayar dari menu Hutang & Cicilan.

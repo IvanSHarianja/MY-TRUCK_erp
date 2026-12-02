@@ -206,11 +206,8 @@ class Asset extends Model
             return $this->defaultBusinessUnit->code;
         }
 
-        return match ($this->type) {
-            'dump_truck'                                          => 'ARMD',
-            'excavator', 'bulldozer', 'wheel_loader'              => 'RENT',
-            default                                                => 'UMUM',
-        };
+        // Lini default jenis aset (Master Data → Jenis Aset), kalau kosong menurut kelompoknya.
+        return \App\Support\AssetTypeCatalog::businessUnitCode((int) $this->company_id, $this->type);
     }
 
     /**
@@ -328,12 +325,7 @@ class Asset extends Model
      */
     public function defaultAkumulasiCode(): string
     {
-        return match ($this->type) {
-            'dump_truck', 'excavator', 'bulldozer', 'wheel_loader' => '112105',
-            'kendaraan_operasional'                                => '112125',
-            'peralatan_kantor'                                     => '112115',
-            default                                                 => '112115',
-        };
+        return \App\Support\AssetTypeCatalog::akumulasiCode((int) $this->company_id, $this->type);
     }
 
     /**

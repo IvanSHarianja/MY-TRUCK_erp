@@ -66,15 +66,7 @@ class TopMaintenanceCostWidget extends TableWidget
 
                 TextColumn::make('type')
                     ->label('Jenis')
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'dump_truck'            => 'Dump Truck',
-                        'excavator'             => 'Excavator',
-                        'bulldozer'             => 'Bulldozer',
-                        'wheel_loader'          => 'Wheel Loader',
-                        'kendaraan_operasional' => 'Kendaraan Op.',
-                        'peralatan_kantor'      => 'Peralatan Kantor',
-                        default                 => ucwords(str_replace('_', ' ', $state)),
-                    })
+                    ->formatStateUsing(fn (string $state): string => \App\Support\AssetTypeCatalog::labelCurrent($state))
                     ->badge()
                     ->color('gray'),
 

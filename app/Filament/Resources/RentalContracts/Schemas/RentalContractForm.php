@@ -42,7 +42,7 @@ class RentalContractForm
                             ->options(function () {
                                 $tenant = Filament::getTenant();
                                 $query = Asset::query()
-                                    ->whereIn('type', ['excavator', 'bulldozer', 'wheel_loader']);
+                                    ->whereIn('type', \App\Support\AssetTypeCatalog::codesIn((int) \Filament\Facades\Filament::getTenant()?->getKey(), ['alat_berat']));
                                 if ($tenant) {
                                     $query->where('company_id', $tenant->getKey());
                                 }
