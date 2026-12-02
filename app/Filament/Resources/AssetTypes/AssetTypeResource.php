@@ -54,8 +54,9 @@ class AssetTypeResource extends Resource
             TextInput::make('name')->label('Nama Jenis')->required()->maxLength(100)
                 ->placeholder('mis. Vibro Roller, Self Loader, Genset')
                 ->live(onBlur: true)
-                ->afterStateUpdated(function ($state, Get $get, Set $set, ?AssetType $record) {
-                    if (! $record && blank($get('prefix')) && filled($state)) {
+                // $record bisa Asset (tombol + di form aset) — hanya AssetType yang dianggap "sedang diedit".
+                ->afterStateUpdated(function ($state, Get $get, Set $set, $record) {
+                    if (! $record instanceof AssetType && blank($get('prefix')) && filled($state)) {
                         $words = preg_split('/\s+/', trim(preg_replace('/[^A-Za-z ]/', ' ', $state)));
                         $set('prefix', strtoupper(count($words) > 1 ? implode('', array_map(fn ($w) => $w[0] ?? '', array_slice($words, 0, 3))) : substr($words[0], 0, 3)));
                     }
@@ -63,8 +64,8 @@ class AssetTypeResource extends Resource
             Select::make('kelompok')->label('Kelompok')->required()->native(false)
                 ->options(AssetTypeCatalog::KELOMPOK)->default('alat_berat')
                 // Mengganti kelompok jenis yang sudah dipakai memindah akun aset/akumulasi aset berjurnal.
-                ->disabled(fn (?AssetType $record): bool => $record !== null && $record->assetsCount() > 0)
-                ->dehydrated(fn (?AssetType $record): bool => $record === null || $record->assetsCount() === 0)
+                ->disabled(fn ($record): bool => $record instanceof AssetType && $record->assetsCount() > 0)
+                ->dehydrated(fn ($record): bool => ! $record instanceof AssetType || $record->assetsCount() === 0)
                 ->helperText('Menentukan akun & lini default: Alat Berat / Armada → akun Aset Tetap Armada & Alat Berat (lini RENT / ARMD); '
                     . 'Kendaraan Operasional → akun Kendaraan; Peralatan Kantor / Lainnya → akun Peralatan (lini UMUM).'),
             TextInput::make('prefix')->label('Kode Singkat')->maxLength(10)

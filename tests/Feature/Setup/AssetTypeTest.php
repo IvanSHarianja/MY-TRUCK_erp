@@ -105,6 +105,23 @@ class AssetTypeTest extends TestCase
         $this->assertSame('dump_truck', $rows['Dump Truck Hino']['type']);
     }
 
+    /** Regresi 2026-12-02: tombol + di form EDIT aset → TypeError ($record = Asset, bukan AssetType). */
+    public function test_tambah_jenis_dari_form_edit_aset(): void
+    {
+        $asset = Asset::create(['company_id' => $this->company->id, 'asset_code' => 'VBR-01', 'name' => 'Vibro SV 512 D', 'type' => 'lainnya',
+            'purchase_date' => '2024-01-01', 'purchase_price' => 0, 'salvage_value' => 0, 'useful_life_months' => 96, 'status' => 'aktif']);
+
+        Livewire::test(\App\Filament\Resources\Assets\Pages\EditAsset::class, ['record' => $asset->getRouteKey()])
+            ->mountAction(\Filament\Actions\Testing\TestAction::make('createOption')->schemaComponent('type', 'form'))
+            ->setActionData(['name' => 'Vibro Roller', 'kelompok' => 'alat_berat'])
+            ->assertActionDataSet(['prefix' => 'VR'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertSchemaStateSet(['type' => 'vibro_roller'], 'form');
+
+        $this->assertSame('alat_berat', AssetType::where('code', 'vibro_roller')->value('kelompok'));
+    }
+
     public function test_form_aset_menampilkan_jenis_dari_master(): void
     {
         AssetType::create(['company_id' => $this->company->id, 'code' => 'self_loader', 'name' => 'Self Loader', 'kelompok' => 'armada']);
