@@ -50,3 +50,7 @@ Dibayar Tunai**.
 ### Metode penyusutan aset tidak bisa diubah
 
 Aset sudah punya jurnal penyusutan. Void jurnal penyusutan terkait dulu, atau buat aset baru bila memang terjadi perubahan kebijakan.
+
+### Apakah foto bukti transfer memenuhi penyimpanan server?
+
+Tidak banyak. Setiap foto bukti (transfer, nota, kuitansi) **otomatis dikompres saat disimpan**: sisi terpanjang diperkecil ke 1.600 piksel dan disimpan sebagai JPEG kualitas 75, sehingga tulisan di struk tetap terbaca. Foto HP 3–5 MB biasanya menjadi 150–300 KB, screenshot PNG 1,3 MB menjadi ±150 KB. File yang bukan gambar disimpan apa adanya. Bukti yang diunggah sebelum fitur ini bisa dikompres oleh admin server dengan perintah `php artisan bukti:kompres --simpan` (nama file tidak berubah).

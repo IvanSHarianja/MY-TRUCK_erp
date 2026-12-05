@@ -95,7 +95,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // ->buktiTf() macro — FileUpload untuk bukti transfer (opsional).
-        // Auto-resize max 1920px di client (Filament imageEditor), max 5MB.
+        // Auto-resize max 1920px di client (Filament imageEditor), max 5MB; dikompres lagi di server (ImageCompressor).
         // Directory: bukti-tf/{company_id}/{YYYY}/{MM}/.
         FileUpload::macro('buktiTf', function () {
             /** @var FileUpload $this */
@@ -112,7 +112,10 @@ class AppServiceProvider extends ServiceProvider
                     optional(Filament::getTenant())?->id ?? 'shared',
                     now()->format('Y/m'),
                 ))
-                ->helperText('Foto struk/screenshot transfer. max 5MB.');
+                ->helperText('Foto struk/screenshot transfer. max 5MB. Otomatis dikompres saat disimpan.')
+                // Kompres di server (masukan 2026-12-05): maks. 1600 px, JPEG kualitas 75.
+                ->saveUploadedFileUsing(fn (\Livewire\Features\SupportFileUploads\TemporaryUploadedFile $file, FileUpload $component): string =>
+                    \App\Support\ImageCompressor::store($file, $component->getDiskName(), $component->getDirectory()));
         });
 
         // Action::liatBukti() — row action untuk buka bukti transfer di tab baru.
