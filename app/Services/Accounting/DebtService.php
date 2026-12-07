@@ -522,6 +522,8 @@ class DebtService
     {
         $open = $debt->installments()->where('status', 'belum')->exists();
         $debt->update(['status' => $open ? 'aktif' : 'lunas']);
+        // Sisa Biaya Operasional yang dibayar sebagian ikut berubah status.
+        OperationalCostRequestService::syncFromDebt($debt);
     }
 
     private function cashAccount(Company $company, int $id, string $field): Account

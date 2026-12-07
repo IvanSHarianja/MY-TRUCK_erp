@@ -150,7 +150,12 @@ class OperationalCostRequestService
     /**
      * Bayar pengajuan: jurnal beban aktual per komponen (tag unit) / Kas.
      *
-     * @param array{paid_date:mixed, cash_account_id:int, amounts?:array<string, mixed>, bukti_tf_path?:?string} $data
+     * Pembayaran sebagian (masukan 2026-12-07): `dibayar` = kas yang dibayarkan sekarang.
+     * Bila kurang dari total − potongan kasbon, beban TETAP dicatat penuh; sisanya
+     * Cr Utang Gaji + Hutang ke Karyawan (menu Hutang & Cicilan), status 'sebagian',
+     * dan dilunasi lewat paySisa(). Nominal komponen tetap = koreksi BIAYA.
+     *
+     * @param array{paid_date:mixed, cash_account_id:int, amounts?:array<string, mixed>, bukti_tf_path?:?string, dibayar?:mixed, potong_kasbon?:mixed} $data
      */
     public function pay(OperationalCostRequest $request, User $user, array $data): OperationalCostRequest
     {
@@ -171,10 +176,34 @@ class OperationalCostRequestService
             $kasbon = app(EmployeeAdvanceService::class);
             $potong = round((float) ($data['potong_kasbon'] ?? 0));
             $potongLine = $kasbon->creditLine($company->id, $req->employee_id, $potong, (float) $req->total);
+
+            $harusTunai = (float) $req->total - $potong;
+            $tunai = isset($data['dibayar']) && $data['dibayar'] !== null && $data['dibayar'] !== ''
+                ? round((float) $data['dibayar']) : $harusTunai;
+            if ($tunai < 0 || $tunai > $harusTunai) {
+                throw ValidationException::withMessages(['dibayar' => sprintf(
+                    'Dibayar sekarang harus 0 – Rp %s (total biaya − potongan kasbon).', number_format($harusTunai, 0, ',', '.'))]);
+            }
+            $sisa = round($harusTunai - $tunai, 2);
+
+            $payable = null;
+            $employee = null;
+            if ($sisa > 0) {
+                $employee = $req->employee_id ? Employee::withoutGlobalScopes()->find($req->employee_id) : null;
+                if (! $employee) {
+                    throw ValidationException::withMessages(['dibayar' =>
+                        'Pembayaran sebagian butuh supir / operator di log (sisanya dicatat sebagai hutang ke karyawan tersebut). Lengkapi lognya, atau bayar penuh.']);
+                }
+                $payable = Account::findByRoleOrCode(AccountRole::PayableGaji, '221120', $company->id)
+                    ?? throw ValidationException::withMessages(['dibayar' => 'Akun Utang Gaji (peran "payable_gaji" / kode 221120) belum ada di Daftar Akun.']);
+            }
+
             $credits = array_values(array_filter([
                 $potongLine,
-                $req->total - $potong > 0 ? ['account_id' => $cash->id, 'description' => 'Dibayar ' . ($req->employee?->name ?? 'tunai'),
-                    'debit' => 0, 'kredit' => (float) $req->total - $potong] : null,
+                $tunai > 0 ? ['account_id' => $cash->id, 'description' => 'Dibayar ' . ($req->employee?->name ?? 'tunai'),
+                    'debit' => 0, 'kredit' => $tunai] : null,
+                $sisa > 0 ? ['account_id' => $payable->id, 'description' => "Sisa belum dibayar ke {$employee->name}",
+                    'debit' => 0, 'kredit' => $sisa] : null,
             ]));
 
             $journal = $this->postJournal($company, $req, $date, $user, $credits, $data['bukti_tf_path'] ?? null);
@@ -182,13 +211,96 @@ class OperationalCostRequestService
                 $kasbon->recordDeduction($journal, $req->employee_id, $potong, $req, 'Potong dari ' . $req->keterangan);
             }
 
+            $debt = null;
+            if ($sisa > 0) {
+                $debt = $this->debts->create($company, $user, [
+                    'jenis'               => 'karyawan',
+                    'kreditur'            => $employee->name,
+                    'employee_id'         => $employee->id,
+                    'payable_account_id'  => $payable->id,
+                    'pokok'               => $sisa,
+                    'tenor_bulan'         => 1,
+                    'tanggal_mulai'       => $date,
+                    'jatuh_tempo_pertama' => $date,
+                    'source_type'         => $req->getMorphClass(),
+                    'source_id'           => $req->id,
+                    'notes'               => "Sisa biaya operasional {$req->keterangan} ({$req->log_date->format('d/m/Y')})",
+                ]);
+            }
+
             $req->update([
-                'status' => 'dibayar', 'paid_date' => $date->toDateString(), 'cash_account_id' => $cash->id,
+                'status' => $sisa > 0 ? 'sebagian' : 'dibayar', 'paid_date' => $date->toDateString(), 'cash_account_id' => $cash->id,
                 'journal_entry_id' => $journal->id, 'paid_by' => $user->id,
+                'paid_amount' => $tunai + $potong, 'debt_id' => $debt?->id,
             ]);
 
             return $req->refresh();
         });
+    }
+
+    /**
+     * Bayar sisa biaya yang dibayar sebagian. Nominal boleh kurang dari sisa —
+     * cicilan hutangnya dipecah, sisanya tetap menunggu. Lunas → status 'dibayar'.
+     *
+     * @param array{paid_date:mixed, cash_account_id:int, amount?:mixed, bukti_tf_path?:?string} $data
+     */
+    public function paySisa(OperationalCostRequest $request, User $user, array $data): OperationalCostRequest
+    {
+        return DB::transaction(function () use ($request, $user, $data) {
+            $req = OperationalCostRequest::withoutGlobalScopes()->lockForUpdate()->findOrFail($request->id);
+            $inst = $req->status === 'sebagian' && $req->debt_id
+                ? \App\Models\DebtInstallment::withoutGlobalScopes()->where('debt_id', $req->debt_id)->where('status', 'belum')->orderBy('ke')->lockForUpdate()->first()
+                : null;
+            if (! $inst) {
+                throw ValidationException::withMessages(['amount' => 'Tidak ada sisa yang perlu dibayar.']);
+            }
+            $sisa = (float) \App\Models\DebtInstallment::withoutGlobalScopes()->where('debt_id', $req->debt_id)->where('status', 'belum')->sum('pokok');
+            $amount = isset($data['amount']) && $data['amount'] !== null && $data['amount'] !== '' ? round((float) $data['amount']) : (float) $inst->pokok;
+            if ($amount <= 0 || $amount > $sisa) {
+                throw ValidationException::withMessages(['amount' => 'Nominal harus 1 – Rp ' . number_format($sisa, 0, ',', '.') . '.']);
+            }
+
+            // Bayar sebagian dari sisa: pecah cicilan (yang dibayar sekarang + cicilan baru untuk sisanya).
+            if ($amount < (float) $inst->pokok) {
+                $rest = (float) $inst->pokok - $amount;
+                $inst->update(['pokok' => $amount]);
+                \App\Models\DebtInstallment::withoutGlobalScopes()->where('debt_id', $req->debt_id)->where('ke', '>', $inst->ke)->increment('ke');
+                \App\Models\DebtInstallment::create([
+                    'company_id' => $req->company_id, 'debt_id' => $req->debt_id, 'ke' => $inst->ke + 1,
+                    'due_date' => $inst->due_date, 'pokok' => $rest, 'bunga' => 0, 'status' => 'belum',
+                ]);
+                \App\Models\Debt::withoutGlobalScopes()->whereKey($req->debt_id)->increment('tenor_bulan');
+            }
+
+            $this->debts->pay($inst->fresh(), $user, [
+                'paid_date' => $data['paid_date'] ?? today(), 'cash_account_id' => $data['cash_account_id'] ?? 0,
+                'bunga' => 0, 'bukti_tf_path' => $data['bukti_tf_path'] ?? null,
+            ]);
+
+            return $req->refresh();
+        });
+    }
+
+    /**
+     * Status pengajuan mengikuti hutang sisanya: lunas → 'dibayar', ada cicilan
+     * dibatalkan → kembali 'sebagian'. Dipanggil DebtService setelah bayar / batal bayar.
+     */
+    public static function syncFromDebt(\App\Models\Debt $debt): void
+    {
+        if ($debt->source_type !== (new OperationalCostRequest)->getMorphClass() || ! $debt->source_id) {
+            return;
+        }
+        $req = OperationalCostRequest::withoutGlobalScopes()->find($debt->source_id);
+        if (! $req || ! in_array($req->status, ['sebagian', 'dibayar'], true) || (int) $req->debt_id !== (int) $debt->id) {
+            return;
+        }
+        $paidDebt = (float) $debt->installments()->where('status', 'lunas')->sum('pokok');
+        $open = $debt->installments()->where('status', 'belum')->exists();
+        $first = (float) $req->journalEntry?->lines->where('account_id', '!=', $debt->payable_account_id)->sum('kredit');
+        $req->update([
+            'status' => $open ? 'sebagian' : 'dibayar',
+            'paid_amount' => round($first + $paidDebt, 2),
+        ]);
     }
 
     /**
@@ -270,7 +382,7 @@ class OperationalCostRequestService
 
             $req->update([
                 'status' => 'menunggu', 'paid_date' => null, 'cash_account_id' => null,
-                'journal_entry_id' => null, 'debt_id' => null, 'paid_by' => null,
+                'journal_entry_id' => null, 'debt_id' => null, 'paid_by' => null, 'paid_amount' => null,
             ]);
 
             return $req->refresh();

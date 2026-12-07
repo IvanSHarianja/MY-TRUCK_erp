@@ -54,7 +54,7 @@ class OperationalCostResource extends Resource
         if (! Filament::getTenant()) {
             return null;
         }
-        $n = OperationalCostRequest::query()->where('status', 'menunggu')->count();
+        $n = OperationalCostRequest::query()->whereIn('status', ['menunggu', 'sebagian'])->count();
 
         return $n > 0 ? (string) $n : null;
     }
@@ -66,7 +66,7 @@ class OperationalCostResource extends Resource
 
     public static function getNavigationBadgeTooltip(): ?string
     {
-        return 'Biaya dari log harian yang menunggu dibayar keuangan';
+        return 'Biaya dari log harian yang menunggu dibayar / masih ada sisa';
     }
 
     private static function canPay(): bool
@@ -104,18 +104,27 @@ class OperationalCostResource extends Resource
                     ->description(fn (OperationalCostRequest $r) => $r->businessUnit?->code),
                 TextColumn::make('rincian')->label('Rincian')->state(fn (OperationalCostRequest $r) => $r->rincian())->wrap(),
                 TextColumn::make('total')->label('Total')->money('IDR', 0)->alignEnd()->weight('bold')->sortable(),
+                TextColumn::make('sisa')->label('Sisa')->alignEnd()
+                    ->state(fn (OperationalCostRequest $r) => match ($r->status) {
+                        'menunggu' => (float) $r->total,
+                        'sebagian' => $r->sisa(),
+                        default    => 0.0,
+                    })
+                    ->formatStateUsing(fn ($state) => (float) $state > 0 ? 'Rp ' . number_format((float) $state, 0, ',', '.') : '–')
+                    ->color(fn ($state) => (float) $state > 0 ? 'danger' : null),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn ($state) => OperationalCostRequest::STATUS[$state] ?? $state)
-                    ->color(fn ($state) => match ($state) { 'dibayar' => 'success', 'hutang' => 'info', default => 'warning' })
+                    ->color(fn ($state) => match ($state) { 'dibayar' => 'success', 'hutang' => 'info', 'sebagian' => 'danger', default => 'warning' })
                     ->description(fn (OperationalCostRequest $r) => match ($r->status) {
                         'dibayar' => $r->paid_date?->format('d/m/Y') . ' · ' . $r->cashAccount?->name,
+                        'sebagian' => 'Dibayar Rp ' . number_format((float) $r->paid_amount, 0, ',', '.') . ' · ' . $r->paid_date?->format('d/m/Y'),
                         'hutang'  => $r->debt?->debt_number,
                         default   => null,
                     }),
                 TextColumn::make('journalEntry.entry_number')->label('Jurnal')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('status')->options(OperationalCostRequest::STATUS)->default('menunggu'),
+                SelectFilter::make('status')->options(OperationalCostRequest::STATUS)->multiple()->default(['menunggu', 'sebagian']),
                 SelectFilter::make('employee_id')->label('Supir / Operator')->searchable()
                     ->options(fn () => Employee::query()->orderBy('name')->pluck('name', 'id')->all()),
                 SelectFilter::make('asset_id')->label('Unit')->searchable()
@@ -146,7 +155,10 @@ class OperationalCostResource extends Resource
                     ->schema([
                         DatePicker::make('paid_date')->label('Tanggal Bayar')->required()->native(false),
                         Select::make('cash_account_id')->label('Dibayar dari Rekening')->required()->native(false)->options(fn () => self::cashOptions()),
-                        ...collect(OperationalCostRequest::COMPONENTS)->map(fn ($label, $k) => TextInput::make($k)->label($label)->rupiah())->values()->all(),
+                        \Filament\Schemas\Components\Section::make('Biaya (beban yang dicatat)')
+                            ->description('Ubah hanya bila BIAYA-nya memang berbeda dari pengajuan. Untuk membayar sebagian, isi "Dibayar Sekarang" di bawah — jangan menurunkan biaya.')
+                            ->columns(3)->compact()
+                            ->schema(collect(OperationalCostRequest::COMPONENTS)->map(fn ($label, $k) => TextInput::make($k)->label($label)->rupiah()->live(onBlur: true))->values()->all()),
                         TextInput::make('potong_kasbon')->label('Potong Kasbon')->rupiah()
                             ->visible(fn (OperationalCostRequest $r) => $r->employee_id
                                 && app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance($r->employee_id) > 0)
@@ -154,6 +166,19 @@ class OperationalCostResource extends Resource
                                 ? 'Sisa kasbon ' . $r->employee?->name . ': Rp ' . number_format(app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance($r->employee_id), 0, ',', '.')
                                     . '. Kas yang dibayarkan = total biaya − potongan. Kosongkan bila tidak dipotong.'
                                 : null),
+                        TextInput::make('dibayar')->label('Dibayar Sekarang')->rupiah()->live(onBlur: true)
+                            ->helperText(function (\Filament\Schemas\Components\Utilities\Get $get, OperationalCostRequest $r) use ($money) {
+                                $total = collect(array_keys(OperationalCostRequest::COMPONENTS))->sum(fn ($k) => $money($get($k)));
+                                $harus = max(0, $total - $money($get('potong_kasbon')));
+                                $bayar = filled($get('dibayar')) ? $money($get('dibayar')) : $harus;
+                                $sisa = $harus - $bayar;
+                                $fmt = fn ($n) => 'Rp ' . number_format($n, 0, ',', '.');
+
+                                return 'Yang harus dibayar ' . $fmt($harus) . '. '
+                                    . ($sisa > 0
+                                        ? 'Sisa ' . $fmt($sisa) . ' tercatat sebagai hutang ke ' . ($r->employee?->name ?? 'karyawan') . ' dan dibayar lewat tombol "Bayar Sisa".'
+                                        : 'Kosongkan bila dibayar penuh.');
+                            }),
                         FileUpload::make('bukti_tf_path')->buktiTf()->columnSpanFull(),
                     ])
                     ->action(function (OperationalCostRequest $r, array $data) use ($service, $money) {
@@ -163,13 +188,50 @@ class OperationalCostResource extends Resource
                                 'paid_date' => $data['paid_date'], 'cash_account_id' => $data['cash_account_id'], 'amounts' => $amounts,
                                 'bukti_tf_path' => $data['bukti_tf_path'] ?? null,
                                 'potong_kasbon' => $money($data['potong_kasbon'] ?? 0),
+                                'dibayar' => filled($data['dibayar'] ?? null) ? $money($data['dibayar']) : null,
                             ]);
                         } catch (ValidationException $e) {
                             self::notifyError('Gagal membayar', $e);
 
                             return;
                         }
-                        Notification::make()->success()->title('Biaya dibayar & dijurnal')->send();
+                        $r->refresh();
+                        Notification::make()->success()
+                            ->title($r->status === 'sebagian' ? 'Dibayar sebagian — sisa Rp ' . number_format($r->sisa(), 0, ',', '.') : 'Biaya dibayar & dijurnal')
+                            ->send();
+                    }),
+
+                Action::make('paySisa')
+                    ->label('Bayar Sisa')->icon(Heroicon::OutlinedBanknotes)->color('success')
+                    ->authorize(fn () => self::canPay())
+                    ->visible(fn (OperationalCostRequest $r) => $r->status === 'sebagian' && $r->sisa() > 0)
+                    ->modalHeading(fn (OperationalCostRequest $r) => 'Bayar sisa ' . ($r->employee?->name ?? $r->keterangan))
+                    ->modalDescription(fn (OperationalCostRequest $r) => 'Total biaya Rp ' . number_format((float) $r->total, 0, ',', '.')
+                        . ' · sudah dibayar Rp ' . number_format((float) $r->paid_amount, 0, ',', '.')
+                        . ' · sisa Rp ' . number_format($r->sisa(), 0, ',', '.'))
+                    ->fillForm(fn (OperationalCostRequest $r) => ['paid_date' => now()->toDateString(), 'amount' => (int) $r->sisa()])
+                    ->schema([
+                        DatePicker::make('paid_date')->label('Tanggal Bayar')->required()->native(false),
+                        Select::make('cash_account_id')->label('Dibayar dari Rekening')->required()->native(false)->options(fn () => self::cashOptions()),
+                        TextInput::make('amount')->label('Nominal Dibayar')->rupiah()->required()
+                            ->helperText('Boleh kurang dari sisa — sisanya tetap menunggu dibayar.'),
+                        FileUpload::make('bukti_tf_path')->buktiTf()->columnSpanFull(),
+                    ])
+                    ->action(function (OperationalCostRequest $r, array $data) use ($service, $money) {
+                        try {
+                            $service()->paySisa($r, auth()->user(), [
+                                'paid_date' => $data['paid_date'], 'cash_account_id' => $data['cash_account_id'],
+                                'amount' => $money($data['amount'] ?? 0), 'bukti_tf_path' => $data['bukti_tf_path'] ?? null,
+                            ]);
+                        } catch (ValidationException $e) {
+                            self::notifyError('Gagal membayar sisa', $e);
+
+                            return;
+                        }
+                        $r->refresh();
+                        Notification::make()->success()
+                            ->title($r->status === 'dibayar' ? 'Lunas' : 'Sisa tinggal Rp ' . number_format($r->sisa(), 0, ',', '.'))
+                            ->send();
                     }),
 
                 Action::make('toDebt')

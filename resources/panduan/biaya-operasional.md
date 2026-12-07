@@ -12,7 +12,9 @@ Saat admin menginput **ritase** atau **jam kerja**, bagian **Biaya yang harus di
 
 ### Membayar
 
-- **Bayar** pada satu baris → tanggal bayar, rekening, (bila perlu) koreksi nominal per komponen, dan **Bukti Transfer** (foto, opsional).
+- **Bayar** pada satu baris → tanggal bayar, rekening, dan **Bukti Transfer** (foto, opsional). Nominal per komponen di bagian *Biaya* hanya diubah bila **biayanya** memang berbeda dari pengajuan; itu yang dicatat sebagai beban.
+- **Dibayar sebagian:** isi **Dibayar Sekarang** dengan uang yang benar-benar dibayarkan (kosongkan bila dibayar penuh). Jangan menurunkan nominal biaya. Beban tetap dicatat penuh; sisanya dicatat sebagai **hutang ke supir/operator** (Utang Gaji). Statusnya menjadi **Dibayar sebagian**, kolom **Sisa** menunjukkan kekurangannya, dan menu tetap menghitungnya di angka penanda.
+- **Bayar Sisa** pada baris tersebut melunasi kekurangannya: boleh sekaligus atau bertahap (nominal kurang dari sisa → sisanya tetap menunggu). Setelah lunas statusnya menjadi **Dibayar**. Sisa ini juga terlihat di **Hutang & Cicilan → Hutang ke Karyawan** dan bisa dibayar dari sana; statusnya ikut sinkron.
 - Banyak sekaligus (mis. semua uang jalan satu supir minggu ini): saring **Supir / Operator**, centang baris, lalu **Bayar yang dipilih** — satu bukti transfer berlaku untuk semua biaya yang dipilih.
 - Bukti transfer dilihat lewat tombol **Lihat Bukti** di baris yang sudah dibayar. Form log ritase / jam kerja tidak lagi meminta bukti transfer, karena uangnya keluar saat keuangan membayar di sini.
 
@@ -24,6 +26,6 @@ Jurnal otomatis (No. Bukti *BOP-…*): Beban Gaji (gaji & uang makan), Beban Pre
 
 ### Membatalkan
 
-**Batal Bayar** mem-void jurnalnya (dan menghapus hutang karyawannya bila belum dibayar); biaya kembali **menunggu**. Jurnal *BOP-…* tidak bisa di-void dari Jurnal Umum.
+**Batal Bayar** mem-void jurnalnya (dan menghapus hutang karyawannya bila belum dibayar); biaya kembali **menunggu**. Pada biaya *Dibayar sebagian* yang sisanya sudah dibayar sebagian, batalkan dulu pembayaran sisanya di Hutang & Cicilan. Jurnal *BOP-…* tidak bisa di-void dari Jurnal Umum.
 
 > Biaya yang tidak berasal dari log (beli solar drum, sparepart, gaji kantor) tetap dicatat di **Transaksi & Beban**. Biaya yang menunggu juga tampil di **Laporan Harian**.

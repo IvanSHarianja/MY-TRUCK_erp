@@ -17,6 +17,7 @@ class OperationalCostRequest extends Model
 
     public const STATUS = [
         'menunggu' => 'Menunggu dibayar',
+        'sebagian' => 'Dibayar sebagian',
         'dibayar'  => 'Dibayar',
         'hutang'   => 'Jadi hutang karyawan',
     ];
@@ -33,7 +34,7 @@ class OperationalCostRequest extends Model
     protected $fillable = [
         'company_id', 'source_type', 'source_id', 'asset_id', 'employee_id', 'business_unit_id',
         'log_date', 'contract_number', 'keterangan',
-        'solar', 'gaji', 'makan', 'uang_jalan', 'premi', 'total',
+        'solar', 'gaji', 'makan', 'uang_jalan', 'premi', 'total', 'paid_amount',
         'status', 'paid_date', 'cash_account_id', 'journal_entry_id', 'debt_id', 'paid_by', 'created_by',
     ];
 
@@ -46,6 +47,7 @@ class OperationalCostRequest extends Model
         'uang_jalan' => 'integer',
         'premi'      => 'integer',
         'total'      => 'integer',
+        'paid_amount' => 'integer',
     ];
 
     public function source(): MorphTo { return $this->morphTo(); }
@@ -57,6 +59,16 @@ class OperationalCostRequest extends Model
     public function debt(): BelongsTo { return $this->belongsTo(Debt::class); }
 
     public function isPending(): bool { return $this->status === 'menunggu'; }
+
+    /** Sisa yang belum dibayar (pembayaran sebagian → hutang ke karyawan). */
+    public function sisa(): float
+    {
+        if ($this->status !== 'sebagian' || ! $this->debt_id) {
+            return 0.0;
+        }
+
+        return (float) DebtInstallment::withoutGlobalScopes()->where('debt_id', $this->debt_id)->where('status', 'belum')->sum('pokok');
+    }
 
     /** Bukti transfer pembayaran — tersimpan di jurnal BOP (diunggah saat Bayar). */
     public function getBuktiTfPathAttribute(): ?string

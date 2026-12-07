@@ -133,13 +133,66 @@ class OperationalCostRequestTest extends TestCase
         } catch (ValidationException) {
         }
 
-        Livewire::test(ListOperationalCosts::class)->filterTable('status', 'dibayar')
+        Livewire::test(ListOperationalCosts::class)->filterTable('status', ['dibayar'])
             ->callAction(TestAction::make('cancel')->table($req));
         $this->assertSame('menunggu', $req->fresh()->status);
         $this->assertSame('void', $journal->fresh()->status);
 
         $log->delete();
         $this->assertSame(0, OperationalCostRequest::count(), 'pengajuan menunggu ikut terhapus bersama log');
+    }
+
+    /** Masukan 2026-12-07: bayar kurang dari total → sisa tercatat, bukan dianggap lunas. */
+    public function test_bayar_sebagian_sisa_jadi_hutang_lalu_dilunasi(): void
+    {
+        $this->logWithCost();   // total 400.000
+        $req = OperationalCostRequest::sole();
+        $saldo = fn (string $code) => (float) JournalEntry::query()->join('journal_entry_lines as l', 'l.journal_entry_id', '=', 'journal_entries.id')
+            ->join('accounts as a', 'a.id', '=', 'l.account_id')->where('journal_entries.status', 'posted')
+            ->where('journal_entries.document_type', '!=', 'pembalik')->where('a.code', $code)->sum(\Illuminate\Support\Facades\DB::raw('l.debit - l.kredit'));
+
+        Livewire::test(ListOperationalCosts::class)
+            ->callAction(TestAction::make('pay')->table($req), ['paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id, 'dibayar' => '250000'])
+            ->assertHasNoFormErrors();
+
+        $req->refresh();
+        $this->assertSame('sebagian', $req->status);
+        $this->assertEquals(400_000, $req->total, 'biaya tetap penuh');
+        $this->assertEquals(250_000, $req->paid_amount);
+        $this->assertEquals(150_000, $req->sisa());
+        $this->assertEquals(-250_000, $saldo('111100-01'));
+        $this->assertEquals(-150_000, $saldo('221120'), 'sisa = utang ke karyawan');
+        $this->assertEquals(400_000, $saldo('551200') + $saldo('552200'), 'beban dicatat penuh');
+        $this->assertSame('karyawan', $req->debt->jenis);
+        $this->assertSame('1', OperationalCostResource::getNavigationBadge(), 'sisa tetap terhitung di badge');
+
+        // Batal bayar saat belum ada pembayaran sisa → kembali menunggu, hutang dihapus.
+        app(OperationalCostRequestService::class)->cancel($req);
+        $this->assertSame('menunggu', $req->fresh()->status);
+        $this->assertSame(0, Debt::count());
+
+        // Bayar sebagian lagi, lalu lunasi sisanya dalam dua kali.
+        app(OperationalCostRequestService::class)->pay($req->fresh(), $this->owner, ['paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id, 'dibayar' => 250_000]);
+        Livewire::test(ListOperationalCosts::class)
+            ->callAction(TestAction::make('paySisa')->table($req->fresh()), ['paid_date' => '2026-11-25', 'cash_account_id' => $this->bank->id, 'amount' => '100000'])
+            ->assertHasNoFormErrors();
+        $req->refresh();
+        $this->assertSame('sebagian', $req->status);
+        $this->assertEquals(50_000, $req->sisa());
+        $this->assertEquals(350_000, $req->paid_amount);
+
+        app(OperationalCostRequestService::class)->paySisa($req, $this->owner, ['paid_date' => '2026-11-28', 'cash_account_id' => $this->bank->id]);
+        $req->refresh();
+        $this->assertSame('dibayar', $req->status);
+        $this->assertEquals(400_000, $req->paid_amount);
+        $this->assertEquals(0, $saldo('221120'));
+        $this->assertEquals(-400_000, $saldo('111100-01'));
+
+        // Lebih dari yang harus dibayar → ditolak.
+        $this->logWithCost();
+        $other = OperationalCostRequest::where('status', 'menunggu')->sole();
+        $this->expectException(ValidationException::class);
+        app(OperationalCostRequestService::class)->pay($other, $this->owner, ['paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id, 'dibayar' => 500_000]);
     }
 
     public function test_bayar_sekaligus_dan_jadikan_hutang_karyawan(): void
@@ -196,7 +249,7 @@ class OperationalCostRequestTest extends TestCase
         $req->refresh();
         $this->assertSame('bukti-tf/1/2026/11/tf.jpg', $req->journalEntry->bukti_tf_path);
         $this->assertSame('bukti-tf/1/2026/11/tf.jpg', $req->bukti_tf_path, 'tombol Lihat Bukti di Biaya Operasional');
-        Livewire::test(ListOperationalCosts::class)->filterTable('status', 'dibayar')
+        Livewire::test(ListOperationalCosts::class)->filterTable('status', ['dibayar'])
             ->assertActionVisible(TestAction::make('lihat_bukti')->table($req));
     }
 
