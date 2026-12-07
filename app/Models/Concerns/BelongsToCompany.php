@@ -40,7 +40,11 @@ trait BelongsToCompany
             }
         });
 
-        static::creating(function ($model) {
+        // 'saving' (bukan 'creating'): event saving model lain jalan SEBELUM creating —
+        // dulu Asset::saving (jurnal perolehan) melihat company_id kosong → Company
+        // tidak ditemukan → 404 saat tambah aset dari form (laporan 2026-12-07).
+        // Listener trait terdaftar lebih dulu daripada booted() model, jadi ini duluan.
+        static::saving(function ($model) {
             if (! $model->company_id) {
                 $tenant = Filament::getTenant();
 
