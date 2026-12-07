@@ -282,6 +282,95 @@ class OperationalCostRequestService
     }
 
     /**
+     * Standar kontrak × pemakaian log (rit / jam / hari) — pembanding untuk biaya
+     * lama yang "Dibayar" padahal nominalnya diturunkan (dulu dianggap koreksi).
+     *
+     * @return array<string, float>
+     */
+    public function standardFor(OperationalCostRequest $req): array
+    {
+        $log = $req->source;
+
+        return $log ? \App\Filament\Support\OperationalCostFields::logDefaults($log) : [];
+    }
+
+    /**
+     * Data lama: biaya ditandai Dibayar padahal baru dibayar sebagian (dulu nominal
+     * diturunkan saat Bayar). Biaya dikoreksi ke nominal sebenarnya; selisihnya
+     * dicatat: Dr Beban (tag unit) / Cr Utang Gaji + Hutang ke Karyawan, status
+     * 'sebagian' → dilunasi lewat Bayar Sisa. Jurnal bayar yang lama tidak diubah.
+     *
+     * @param array<string, mixed> $amounts nominal BIAYA sebenarnya per komponen
+     */
+    public function recordShortfall(OperationalCostRequest $request, User $user, array $amounts, mixed $date = null): OperationalCostRequest
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($request->company_id);
+
+        return DB::transaction(function () use ($request, $user, $amounts, $date, $company) {
+            $req = OperationalCostRequest::withoutGlobalScopes()->with(['employee', 'asset'])->lockForUpdate()->findOrFail($request->id);
+            if ($req->status !== 'dibayar' || ! $req->journal_entry_id) {
+                throw ValidationException::withMessages(['status' => 'Hanya biaya berstatus Dibayar yang bisa dicatat kekurangannya.']);
+            }
+            $employee = $req->employee_id ? Employee::withoutGlobalScopes()->find($req->employee_id) : null;
+            if (! $employee) {
+                throw ValidationException::withMessages(['status' => 'Log ini belum ada supir / operatornya — kekurangan dicatat sebagai hutang ke karyawan tersebut.']);
+            }
+
+            $before = [];
+            $diff = [];
+            foreach (array_keys(OperationalCostRequest::COMPONENTS) as $k) {
+                $new = round((float) ($amounts[$k] ?? $req->{$k}));
+                $old = (float) $req->{$k};
+                if ($new < $old) {
+                    throw ValidationException::withMessages([$k => OperationalCostRequest::COMPONENTS[$k] . ' tidak boleh lebih kecil dari yang sudah dicatat (Rp '
+                        . number_format($old, 0, ',', '.') . '). Untuk menurunkan biaya, gunakan Batal Bayar.']);
+                }
+                $before[$k] = (int) $old;
+                $diff[$k] = $new - $old;
+            }
+            $sisa = array_sum($diff);
+            if ($sisa <= 0) {
+                throw ValidationException::withMessages(['gaji' => 'Isi nominal biaya yang sebenarnya — lebih besar dari yang sudah dibayar.']);
+            }
+
+            $when = Carbon::parse($date ?: ($req->paid_date ?? today()));
+            $this->journals->assertPeriodOpen($company, $when->year, $when->month);
+            $payable = Account::findByRoleOrCode(AccountRole::PayableGaji, '221120', $company->id)
+                ?? throw ValidationException::withMessages(['status' => 'Akun Utang Gaji (peran "payable_gaji" / kode 221120) belum ada di Daftar Akun.']);
+
+            $journal = $this->postJournal($company, $req, $when, $user, [[
+                'account_id' => $payable->id, 'description' => "Kekurangan bayar ke {$employee->name}",
+                'debit' => 0, 'kredit' => $sisa,
+            ]], null, $diff, 'BOP-' . $req->id . '-K', 'Kekurangan biaya operasional ');
+
+            $debt = $this->debts->create($company, $user, [
+                'jenis'               => 'karyawan',
+                'kreditur'            => $employee->name,
+                'employee_id'         => $employee->id,
+                'payable_account_id'  => $payable->id,
+                'pokok'               => $sisa,
+                'tenor_bulan'         => 1,
+                'tanggal_mulai'       => $when,
+                'jatuh_tempo_pertama' => $when,
+                'source_type'         => $req->getMorphClass(),
+                'source_id'           => $req->id,
+                'notes'               => "Kekurangan bayar biaya operasional {$req->keterangan} ({$req->log_date->format('d/m/Y')}) — jurnal {$journal->entry_number}",
+            ]);
+
+            $newValues = collect($before)->map(fn ($v, $k) => $v + $diff[$k])->all();
+            $req->update($newValues + [
+                'total'                 => array_sum($newValues),
+                'paid_amount'           => (float) $req->paid_amount ?: array_sum($before),
+                'status'                => 'sebagian',
+                'debt_id'               => $debt->id,
+                'biaya_sebelum_koreksi' => $before + ['total' => array_sum($before)],
+            ]);
+
+            return $req->refresh();
+        });
+    }
+
+    /**
      * Status pengajuan mengikuti hutang sisanya: lunas → 'dibayar', ada cicilan
      * dibatalkan → kembali 'sebagian'. Dipanggil DebtService setelah bayar / batal bayar.
      */
@@ -370,8 +459,11 @@ class OperationalCostRequestService
                 $debt->delete();
             }
 
-            $journal = $req->journal_entry_id ? JournalEntry::withoutGlobalScopes()->find($req->journal_entry_id) : null;
-            if ($journal && $journal->isPosted()) {
+            // Jurnal bayar + jurnal koreksi kekurangan (BOP-{id}-K) milik pengajuan ini.
+            $journals = JournalEntry::withoutGlobalScopes()->where('company_id', $req->company_id)
+                ->where('source_type', $req->getMorphClass())->where('source_id', $req->id)
+                ->where('status', 'posted')->where('document_type', '!=', 'pembalik')->orderByDesc('id')->get();
+            foreach ($journals as $journal) {
                 self::$voiding = true;
                 try {
                     $this->journals->void($journal, 'Batal proses biaya operasional ' . $req->keterangan);
@@ -383,6 +475,9 @@ class OperationalCostRequestService
             $req->update([
                 'status' => 'menunggu', 'paid_date' => null, 'cash_account_id' => null,
                 'journal_entry_id' => null, 'debt_id' => null, 'paid_by' => null, 'paid_amount' => null,
+                // Koreksi kekurangan dibatalkan juga → biaya kembali ke nominal sebelum koreksi.
+                ...($req->biaya_sebelum_koreksi ?? []),
+                'biaya_sebelum_koreksi' => null,
             ]);
 
             return $req->refresh();
@@ -435,7 +530,8 @@ class OperationalCostRequestService
     }
 
     /** @param list<array{account_id:int, description:string, debit:float, kredit:float}> $creditLines */
-    private function postJournal(Company $company, OperationalCostRequest $req, Carbon $date, User $user, array $creditLines, ?string $buktiTfPath = null): JournalEntry
+    private function postJournal(Company $company, OperationalCostRequest $req, Carbon $date, User $user, array $creditLines, ?string $buktiTfPath = null,
+        ?array $debitAmounts = null, ?string $docNumber = null, ?string $descPrefix = null): JournalEntry
     {
         $accounts = $this->expenseAccounts($company->id);
         $prefix = $req->asset ? '[' . $req->asset->asset_code . '] ' : '';
@@ -443,7 +539,7 @@ class OperationalCostRequestService
 
         $lines = [];
         foreach (OperationalCostRequest::COMPONENTS as $k => $label) {
-            $amount = (float) $req->{$k};
+            $amount = (float) ($debitAmounts[$k] ?? ($debitAmounts === null ? $req->{$k} : 0));
             if ($amount > 0) {
                 $lines[] = [
                     'account_id'  => $accounts[$k]()->id,
@@ -463,12 +559,12 @@ class OperationalCostRequestService
                 'company_id'       => $company->id,
                 'entry_number'     => $n,
                 'entry_date'       => $date,
-                'document_number'  => 'BOP-' . $req->id,
+                'document_number'  => $docNumber ?? 'BOP-' . $req->id,
                 'document_type'    => 'bkk',
                 'business_unit_id' => $req->business_unit_id,
                 'source_type'      => $req->getMorphClass(),
                 'source_id'        => $req->id,
-                'description'      => 'Biaya operasional ' . $req->keterangan . ' (' . $req->log_date->format('d/m/Y') . ')'
+                'description'      => ($descPrefix ?? 'Biaya operasional ') . $req->keterangan . ' (' . $req->log_date->format('d/m/Y') . ')'
                     . ($who ? " — {$who}" : ''),
                 'period_year'      => $date->year,
                 'period_month'     => $date->month,
@@ -476,7 +572,7 @@ class OperationalCostRequestService
                 'created_by'       => $user->id,
                 'posted_by'        => $user->id,
                 'posted_at'        => now(),
-                'total_amount'     => (float) $req->total,
+                'total_amount'     => (float) ($debitAmounts !== null ? array_sum($debitAmounts) : $req->total),
                 'bukti_tf_path'    => $buktiTfPath,
             ],
             linesFactory: fn (): array => $lines,

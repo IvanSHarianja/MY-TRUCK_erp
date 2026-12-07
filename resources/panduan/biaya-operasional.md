@@ -20,6 +20,16 @@ Saat admin menginput **ritase** atau **jam kerja**, bagian **Biaya yang harus di
 
 Jurnal otomatis (No. Bukti *BOP-…*): Beban Gaji (gaji & uang makan), Beban Premi & Uang Jalan, Beban BBM (solar) — ditandai **unit** dan lini ARMD / RENT — dengan lawan rekening yang dipilih, di **tanggal bayar**.
 
+### Data lama: terlanjur "Dibayar" padahal baru sebagian
+
+Sebelum ada *Dibayar Sekarang*, pembayaran sebagian dicatat dengan menurunkan nominal biaya, sehingga biayanya dianggap lunas dan sisanya tidak tercatat. Untuk memperbaikinya:
+
+1. Nyalakan filter **Kemungkinan kurang bayar**: biaya berstatus *Dibayar* yang totalnya di bawah standar biaya kontrak × pemakaian log. Biaya dari kontrak tanpa standar biaya tidak bisa terdeteksi otomatis, jadi cari manual (mis. saring per supir).
+2. Klik **Catat Kekurangan** pada baris tersebut. Isian terisi standar kontrak bila lebih besar; sesuaikan dengan biaya yang seharusnya diterima supir/operator.
+3. Selisihnya dicatat sebagai beban unit sekaligus hutang ke karyawan (jurnal *BOP-…-K*), status menjadi **Dibayar sebagian**, lalu lunasi dengan **Bayar Sisa**.
+
+Jurnal pembayaran lama tidak diubah. **Batal Bayar** membatalkan keduanya dan mengembalikan biaya ke nominal sebelum koreksi.
+
 ### Belum dibayar sekarang
 
 **Jadikan Hutang** (butuh supir/operator di log): beban dicatat di **tanggal kerja** dengan lawan Utang Gaji, dan hutangnya muncul di **Hutang & Cicilan** (jenis *Hutang ke Karyawan*) untuk dibayar nanti. Cocok untuk pekerjaan akhir bulan yang dibayar bulan berikutnya.

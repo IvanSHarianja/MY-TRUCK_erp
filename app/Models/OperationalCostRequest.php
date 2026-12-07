@@ -34,7 +34,7 @@ class OperationalCostRequest extends Model
     protected $fillable = [
         'company_id', 'source_type', 'source_id', 'asset_id', 'employee_id', 'business_unit_id',
         'log_date', 'contract_number', 'keterangan',
-        'solar', 'gaji', 'makan', 'uang_jalan', 'premi', 'total', 'paid_amount',
+        'solar', 'gaji', 'makan', 'uang_jalan', 'premi', 'total', 'paid_amount', 'biaya_sebelum_koreksi',
         'status', 'paid_date', 'cash_account_id', 'journal_entry_id', 'debt_id', 'paid_by', 'created_by',
     ];
 
@@ -48,6 +48,7 @@ class OperationalCostRequest extends Model
         'premi'      => 'integer',
         'total'      => 'integer',
         'paid_amount' => 'integer',
+        'biaya_sebelum_koreksi' => 'array',
     ];
 
     public function source(): MorphTo { return $this->morphTo(); }

@@ -80,6 +80,21 @@ class OperationalCostResource extends Resource
             ->mapWithKeys(fn ($a) => [$a->id => "[{$a->code}] {$a->name}"])->all();
     }
 
+    /**
+     * Biaya berstatus Dibayar yang totalnya di bawah standar kontrak × pemakaian log —
+     * kemungkinan dulu dibayar sebagian dengan menurunkan nominal (sebelum 2026-12-07).
+     *
+     * @return list<int>
+     */
+    public static function suspectedShortfallIds(): array
+    {
+        $svc = app(OperationalCostRequestService::class);
+
+        return OperationalCostRequest::query()->where('status', 'dibayar')->with('source')->get()
+            ->filter(fn (OperationalCostRequest $r) => array_sum($svc->standardFor($r)) - (float) $r->total >= 1)
+            ->pluck('id')->all();
+    }
+
     private static function notifyError(string $title, ValidationException $e): void
     {
         Notification::make()->danger()->title($title)
@@ -131,6 +146,8 @@ class OperationalCostResource extends Resource
                     ->options(fn () => Asset::query()->orderBy('asset_code')->get()->mapWithKeys(fn ($a) => [$a->id => "[{$a->asset_code}] {$a->name}"])->all()),
                 SelectFilter::make('business_unit_id')->label('Lini Bisnis')
                     ->options(fn () => BusinessUnit::query()->whereIn('code', ['ARMD', 'RENT'])->pluck('name', 'id')->all()),
+                Filter::make('kurang_bayar')->label('Kemungkinan kurang bayar (Dibayar tapi di bawah standar kontrak)')->toggle()
+                    ->query(fn (Builder $query) => $query->whereIn('id', self::suspectedShortfallIds() ?: [0])),
                 Filter::make('tanggal')
                     ->schema([
                         DatePicker::make('dari')->label('Dari')->native(false),
@@ -250,6 +267,46 @@ class OperationalCostResource extends Resource
                             return;
                         }
                         Notification::make()->success()->title('Tercatat sebagai hutang ke karyawan')->send();
+                    }),
+
+                // Data lama: terlanjur "Dibayar" padahal baru dibayar sebagian (2026-12-07).
+                Action::make('shortfall')
+                    ->label('Catat Kekurangan')->icon(Heroicon::OutlinedExclamationTriangle)->color('warning')
+                    ->authorize(fn () => self::canPay())
+                    ->visible(fn (OperationalCostRequest $r) => $r->status === 'dibayar' && $r->employee_id)
+                    ->modalHeading(fn (OperationalCostRequest $r) => 'Catat kekurangan bayar — ' . ($r->employee?->name ?? $r->keterangan))
+                    ->modalDescription(function (OperationalCostRequest $r) use ($service) {
+                        $std = array_sum($service()->standardFor($r));
+
+                        return 'Sudah dibayar Rp ' . number_format((float) ($r->paid_amount ?: $r->total), 0, ',', '.')
+                            . ($std > 0 ? ' · standar kontrak Rp ' . number_format($std, 0, ',', '.') : '')
+                            . '. Isi nominal BIAYA yang sebenarnya; selisihnya dicatat sebagai beban & hutang ke karyawan, lalu dibayar lewat "Bayar Sisa".';
+                    })
+                    ->fillForm(function (OperationalCostRequest $r) use ($service) {
+                        $std = $service()->standardFor($r);
+
+                        return ['tanggal' => ($r->paid_date ?? now())->toDateString()]
+                            + collect(OperationalCostRequest::COMPONENTS)->mapWithKeys(fn ($l, $k) => [$k => (int) max((float) $r->{$k}, (float) ($std[$k] ?? 0)) ?: null])->all();
+                    })
+                    ->schema([
+                        DatePicker::make('tanggal')->label('Tanggal Pencatatan')->required()->native(false)
+                            ->helperText('Biasanya tanggal pembayaran dulu. Bila periodenya sudah ditutup, pakai tanggal di periode yang masih terbuka.'),
+                        \Filament\Schemas\Components\Section::make('Biaya sebenarnya')->columns(3)->compact()
+                            ->description('Terisi standar kontrak bila lebih besar dari yang tercatat. Sesuaikan dengan nominal yang seharusnya diterima supir/operator.')
+                            ->schema(collect(OperationalCostRequest::COMPONENTS)->map(fn ($label, $k) => TextInput::make($k)->label($label)->rupiah())->values()->all()),
+                    ])
+                    ->action(function (OperationalCostRequest $r, array $data) use ($service, $money) {
+                        $amounts = collect(OperationalCostRequest::COMPONENTS)->mapWithKeys(fn ($l, $k) => [$k => $money($data[$k] ?? 0)])->all();
+                        try {
+                            $service()->recordShortfall($r, auth()->user(), $amounts, $data['tanggal'] ?? null);
+                        } catch (ValidationException $e) {
+                            self::notifyError('Gagal mencatat kekurangan', $e);
+
+                            return;
+                        }
+                        Notification::make()->success()
+                            ->title('Kekurangan tercatat — sisa Rp ' . number_format($r->fresh()->sisa(), 0, ',', '.'))
+                            ->body('Lunasi lewat tombol "Bayar Sisa".')->send();
                     }),
 
                 Action::make('lihat_bukti')->liatBukti(),

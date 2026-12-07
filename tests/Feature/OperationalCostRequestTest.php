@@ -195,6 +195,51 @@ class OperationalCostRequestTest extends TestCase
         app(OperationalCostRequestService::class)->pay($other, $this->owner, ['paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id, 'dibayar' => 500_000]);
     }
 
+    /** Data lama: terlanjur Dibayar padahal sebagian (nominal diturunkan) → Catat Kekurangan → Bayar Sisa. */
+    public function test_catat_kekurangan_untuk_data_lama_yang_terlanjur_lunas(): void
+    {
+        // Rit 4: standar kontrak gaji 150rb + makan 50rb + uang jalan 160rb + premi 40rb = 400rb.
+        $this->logWithCost();
+        $req = OperationalCostRequest::sole();
+        // Cara lama: nominal diturunkan saat Bayar → dianggap lunas 250rb.
+        app(OperationalCostRequestService::class)->pay($req, $this->owner, ['paid_date' => '2026-11-21', 'cash_account_id' => $this->bank->id,
+            'amounts' => ['gaji' => 150_000, 'makan' => 50_000, 'uang_jalan' => 50_000, 'premi' => 0]]);
+        $req->refresh();
+        $this->assertSame('dibayar', $req->status);
+        $this->assertEquals(250_000, $req->total);
+
+        $this->assertSame([$req->id], OperationalCostResource::suspectedShortfallIds());
+        Livewire::test(ListOperationalCosts::class)
+            ->filterTable('status', ['dibayar'])->filterTable('kurang_bayar', true)
+            ->assertCanSeeTableRecords([$req])
+            ->mountAction(TestAction::make('shortfall')->table($req))
+            ->assertSchemaStateSet(['uang_jalan' => '160000', 'premi' => '40000'], 'mountedActionSchema0')
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        $req->refresh();
+        $this->assertSame('sebagian', $req->status);
+        $this->assertEquals(400_000, $req->total);
+        $this->assertEquals(250_000, $req->paid_amount);
+        $this->assertEquals(150_000, $req->sisa());
+        $koreksi = JournalEntry::where('document_number', 'BOP-' . $req->id . '-K')->sole();
+        $this->assertEquals(150_000, (float) $koreksi->total_amount);
+        $this->assertTrue($koreksi->lines->where('debit', '>', 0)->every(fn ($l) => $l->asset_id === $this->truck->id));
+        $this->assertSame([], OperationalCostResource::suspectedShortfallIds());
+
+        app(OperationalCostRequestService::class)->paySisa($req, $this->owner, ['paid_date' => '2026-11-28', 'cash_account_id' => $this->bank->id]);
+        $this->assertSame('dibayar', $req->fresh()->status);
+        $this->assertEquals(400_000, $req->fresh()->paid_amount);
+
+        // Batal Bayar seluruhnya: kedua jurnal di-void, biaya kembali ke nominal sebelum koreksi.
+        app(\App\Services\Accounting\DebtService::class)->cancelPayment($req->fresh()->debt->installments()->first(), $this->owner);
+        app(OperationalCostRequestService::class)->cancel($req->fresh());
+        $req->refresh();
+        $this->assertSame('menunggu', $req->status);
+        $this->assertEquals(250_000, $req->total);
+        $this->assertSame('void', $koreksi->fresh()->status);
+    }
+
     public function test_bayar_sekaligus_dan_jadikan_hutang_karyawan(): void
     {
         $this->logWithCost();
