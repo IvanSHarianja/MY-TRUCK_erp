@@ -40,6 +40,8 @@ class AssetLedgerService
         'saldo_awal' => 'Aset lama (sudah dimiliki sebelum memakai MY-TRUCK)',
         'kas'        => 'Dibeli tunai dari rekening',
         'hutang'     => 'Dibeli kredit / leasing',
+        // Pembelian sudah ada di Buku Besar (impor histori jurnal / jurnal manual) → tanpa jurnal AST.
+        'tercatat'   => 'Sudah tercatat di jurnal (impor histori / jurnal manual)',
     ];
 
     /** Field aset yang mengubah isi jurnal perolehan. */
@@ -71,13 +73,7 @@ class AssetLedgerService
     /** Sama dengan akun akumulasi yang dipakai DepreciationService. */
     public function akumulasiAccount(Asset $asset): ?Account
     {
-        $role = match ($asset->defaultAkumulasiCode()) {
-            '112105' => AccountRole::AkumulasiArmada,
-            '112125' => AccountRole::AkumulasiKendaraan,
-            default  => AccountRole::AkumulasiKantor,
-        };
-
-        return Account::findByRoleOrCode($role, $asset->defaultAkumulasiCode(), $asset->company_id);
+        return $asset->akumulasiAccount();
     }
 
     /** Jurnal perolehan aktif (posted) milik aset, atau null. */
@@ -168,7 +164,7 @@ class AssetLedgerService
     {
         return DB::transaction(function () use ($asset) {
             $existing = $this->journalOf($asset);
-            $wanted = ($asset->perolehan && (float) $asset->purchase_price > 0) ? $this->plan($asset) : null;
+            $wanted = ($asset->perolehan && $asset->perolehan !== 'tercatat' && (float) $asset->purchase_price > 0) ? $this->plan($asset) : null;
 
             if ($existing && $wanted && $this->sameContent($existing, $wanted)) {
                 return $existing;
@@ -201,6 +197,8 @@ class AssetLedgerService
     {
         return Asset::withoutGlobalScopes()->where('company_id', $companyId)
             ->where('purchase_price', '>', 0)
+            // "Sudah tercatat di jurnal" sengaja tanpa jurnal AST.
+            ->where(fn ($q) => $q->whereNull('perolehan')->orWhere('perolehan', '!=', 'tercatat'))
             ->where(fn ($q) => $q->whereNull('perolehan_journal_id')
                 ->orWhereNotIn('perolehan_journal_id', JournalEntry::withoutGlobalScopes()->select('id')->where('status', 'posted')))
             ->orderBy('asset_code')->get();

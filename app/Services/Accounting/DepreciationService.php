@@ -166,24 +166,9 @@ class DepreciationService
         // Sprint 2.5: role-based lookup dengan fallback code.
         // Beban penyusutan: semua tipe asset pakai role opex_penyusutan (552100).
         // Akumulasi: per tipe (armada/kantor/kendaraan) → role berbeda.
-        $accBeban = Account::findByRoleOrCode(
-            \App\Enums\AccountRole::OpexPenyusutan,
-            $asset->defaultExpenseAccountCode(),
-            $company->id,
-        );
+        $accBeban = $asset->depreciationExpenseAccount();
 
-        $akumulasiRole = match ($asset->defaultAkumulasiCode()) {
-            '112105' => \App\Enums\AccountRole::AkumulasiArmada,
-            '112115' => \App\Enums\AccountRole::AkumulasiKantor,
-            '112125' => \App\Enums\AccountRole::AkumulasiKendaraan,
-            default  => \App\Enums\AccountRole::AkumulasiKantor,
-        };
-
-        $accAkumulasi = Account::findByRoleOrCode(
-            $akumulasiRole,
-            $asset->defaultAkumulasiCode(),
-            $company->id,
-        );
+        $accAkumulasi = $asset->akumulasiAccount();
 
         if (! $accBeban || ! $accAkumulasi) {
             throw new \RuntimeException("Akun beban ({$asset->defaultExpenseAccountCode()}) atau akumulasi ({$asset->defaultAkumulasiCode()}) tidak ditemukan/postable. Set role di master COA atau tambah akun standar.");
@@ -248,18 +233,7 @@ class DepreciationService
      */
     private function getAccumulatedDepreciation(Asset $asset, Company $company): float
     {
-        $akumulasiRole = match ($asset->defaultAkumulasiCode()) {
-            '112105' => \App\Enums\AccountRole::AkumulasiArmada,
-            '112115' => \App\Enums\AccountRole::AkumulasiKantor,
-            '112125' => \App\Enums\AccountRole::AkumulasiKendaraan,
-            default  => \App\Enums\AccountRole::AkumulasiKantor,
-        };
-
-        $accAkumulasi = Account::findByRoleOrCode(
-            $akumulasiRole,
-            $asset->defaultAkumulasiCode(),
-            $company->id,
-        );
+        $accAkumulasi = $asset->akumulasiAccount();
 
         // Akumulasi sebelum MY-TRUCK (aset lama / import) ikut membatasi sisa.
         $awal = (float) $asset->akumulasi_awal;
@@ -422,23 +396,9 @@ class DepreciationService
     ): ?JournalEntry {
 
         // Akun beban & akumulasi — sama seperti straight-line
-        $accBeban = Account::findByRoleOrCode(
-            \App\Enums\AccountRole::OpexPenyusutan,
-            $asset->defaultExpenseAccountCode(),
-            $company->id,
-        );
+        $accBeban = $asset->depreciationExpenseAccount();
 
-        $akumulasiRole = match ($asset->defaultAkumulasiCode()) {
-            '112105' => \App\Enums\AccountRole::AkumulasiArmada,
-            '112115' => \App\Enums\AccountRole::AkumulasiKantor,
-            '112125' => \App\Enums\AccountRole::AkumulasiKendaraan,
-            default  => \App\Enums\AccountRole::AkumulasiKantor,
-        };
-        $accAkumulasi = Account::findByRoleOrCode(
-            $akumulasiRole,
-            $asset->defaultAkumulasiCode(),
-            $company->id,
-        );
+        $accAkumulasi = $asset->akumulasiAccount();
 
         if (! $accBeban || ! $accAkumulasi) {
             Log::warning("postUsageDepreciation skip: akun beban/akumulasi tidak ditemukan untuk asset {$asset->asset_code}");
@@ -587,6 +547,26 @@ class DepreciationService
             if ($monthsElapsed > (int) $asset->useful_life_months) {
                 return [false, "Fully depreciated (umur ekonomis {$asset->useful_life_months} bulan sudah habis)"];
             }
+        }
+
+        // Aset hasil impor histori: bulan yang tercakup batch impor sudah final di Buku Besar
+        // (termasuk unit yang memang tidak disusutkan di Excel) → mulai menyusut sesudahnya.
+        if ($asset->perolehan === 'tercatat' && \App\Models\LedgerImport::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('period_from', '<=', $targetDate->copy()->endOfMonth()->toDateString())
+            ->where('period_to', '>=', $targetDate->copy()->startOfMonth()->toDateString())->exists()) {
+            return [false, 'Periode ini sudah tercakup impor histori jurnal'];
+        }
+
+        // Penyusutan bulan ini sudah tercatat lewat jurnal lain (impor histori Excel /
+        // jurnal manual ke akun akumulasi unit ini) → jangan disusutkan dua kali.
+        $akum = $asset->akumulasiAccount();
+        if ($akum && DB::table('journal_entry_lines as jl')->join('journal_entries as je', 'je.id', '=', 'jl.journal_entry_id')
+            ->where('je.company_id', $company->id)->where('je.status', 'posted')->where('je.document_type', '!=', 'pembalik')
+            ->where('je.document_number', 'not like', 'DEP-%')
+            ->where('jl.account_id', $akum->id)->where('jl.asset_id', $asset->id)->where('jl.kredit', '>', 0)
+            ->where('je.period_year', $targetDate->year)->where('je.period_month', $targetDate->month)->exists()) {
+            return [false, 'Penyusutan bulan ini sudah tercatat di jurnal lain (impor / manual)'];
         }
 
         // Cek idempotency: sudah ada jurnal untuk aset+periode ini?

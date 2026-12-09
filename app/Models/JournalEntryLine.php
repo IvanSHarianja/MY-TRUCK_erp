@@ -15,6 +15,17 @@ class JournalEntryLine extends Model
         'debit',
         'kredit',
         'sort_order',
+        'coa_review',
+        'coa_review_note',
+        'coa_reviewed_at',
+        'coa_reviewed_by',
+        'coa_correction_entry_id',
+    ];
+
+    /** Jenis tanda "Perlu Dicek COA" (impor histori). */
+    public const COA_REVIEW = [
+        'tebakan'   => 'Akun ditebak otomatis',
+        'penampung' => 'Di Akun Penampung',
     ];
 
     protected function casts(): array
@@ -23,12 +34,24 @@ class JournalEntryLine extends Model
             'debit'      => 'decimal:2',
             'kredit'     => 'decimal:2',
             'sort_order' => 'integer',
+            'coa_reviewed_at' => 'datetime',
         ];
     }
 
     public function journalEntry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class);
+    }
+
+    /** Baris bertanda "Perlu Dicek COA" yang belum diselesaikan. */
+    public function scopeNeedsCoaReview(\Illuminate\Database\Eloquent\Builder $q): void
+    {
+        $q->whereNotNull('coa_review')->whereNull('coa_reviewed_at');
+    }
+
+    public function correctionEntry(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'coa_correction_entry_id');
     }
 
     public function account(): BelongsTo

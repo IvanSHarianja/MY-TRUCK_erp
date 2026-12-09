@@ -44,6 +44,84 @@ class JournalEntriesTable
         return auth()->user()?->canCurrent(\App\Enums\Permission::CashTransferApprove) ?? false;
     }
 
+    public static function canReviewCoa(): bool
+    {
+        return auth()->user()?->canCurrent(\App\Enums\Permission::JournalPost) ?? false;
+    }
+
+    /**
+     * "Cek COA" (impor histori): tiap baris bertanda dipilihkan akun yang benar.
+     * Akun sama = konfirmasi; akun lain = jurnal reklasifikasi otomatis
+     * (jurnal posted tidak diubah). Baris yang dikosongkan tetap menunggu.
+     */
+    public static function coaReviewAction(): Action
+    {
+        return Action::make('cek_coa')
+            ->label('Cek COA')
+            ->icon(Heroicon::ExclamationTriangle)
+            ->color('warning')
+            ->visible(fn (JournalEntry $record): bool => (int) ($record->coa_pending_count ?? 0) > 0 && static::canReviewCoa())
+            ->authorize(fn (): bool => static::canReviewCoa())
+            ->modalHeading(fn (JournalEntry $record): string => "Cek COA — {$record->entry_number}")
+            ->modalDescription(fn (JournalEntry $record): string => mb_substr((string) $record->description, 0, 160)
+                . ' · Pilih akun yang benar. Akun sama dengan tebakan = konfirmasi; akun lain = dibuat jurnal koreksi (reklasifikasi) di tanggal yang sama. Kosongkan bila belum yakin.')
+            ->modalSubmitActionLabel('Simpan')
+            ->fillForm(fn (JournalEntry $record): array => static::pendingLines($record)->mapWithKeys(fn ($l) => [
+                "akun_{$l->id}" => $l->account?->role === \App\Enums\AccountRole::Suspense ? null : $l->account_id,
+            ])->all())
+            ->schema(fn (JournalEntry $record): array => static::pendingLines($record)->map(function ($l) use ($record) {
+                $side = (float) $l->debit > 0 ? 'Debet' : 'Kredit';
+                $amount = number_format((float) $l->debit > 0 ? (float) $l->debit : (float) $l->kredit, 0, ',', '.');
+
+                return \Filament\Forms\Components\Select::make("akun_{$l->id}")
+                    ->label("{$side} Rp {$amount} — " . mb_substr((string) $l->description, 0, 90))
+                    ->helperText(new \Illuminate\Support\HtmlString(e('Sekarang: ' . ($l->account ? "{$l->account->code} {$l->account->name}" : '-'))
+                        . '<br>' . e((string) $l->coa_review_note)))
+                    ->options(fn (): array => static::postableAccountOptions((int) $record->company_id))
+                    ->searchable()
+                    ->placeholder('Belum yakin — biarkan menunggu');
+            })->values()->all())
+            ->action(function (JournalEntry $record, array $data) {
+                $done = 0;
+                $fixed = [];
+                $errors = [];
+                foreach (static::pendingLines($record) as $line) {
+                    $accId = $data["akun_{$line->id}"] ?? null;
+                    if (! $accId) {
+                        continue;
+                    }
+                    try {
+                        $acc = Account::withoutGlobalScopes()->where('company_id', $record->company_id)->findOrFail($accId);
+                        $kor = app(\App\Services\Accounting\CoaReviewService::class)->resolve($line, $acc, auth()->user());
+                        $done++;
+                        if ($kor) {
+                            $fixed[] = $kor->entry_number;
+                        }
+                    } catch (\Illuminate\Validation\ValidationException $e) {
+                        $errors[] = collect($e->errors())->flatten()->implode(' ');
+                    }
+                }
+                $n = Notification::make()->title("{$done} baris selesai dicek")
+                    ->body(($fixed ? 'Jurnal koreksi: ' . implode(', ', $fixed) . '. ' : '') . implode(' ', $errors));
+                ($errors ? $n->warning()->persistent() : $n->success())->send();
+            });
+    }
+
+    /** @return \Illuminate\Support\Collection<int, \App\Models\JournalEntryLine> */
+    public static function pendingLines(JournalEntry $record): \Illuminate\Support\Collection
+    {
+        return $record->lines()->needsCoaReview()->with('account')->orderBy('sort_order')->get();
+    }
+
+    /** @return array<int, string> */
+    public static function postableAccountOptions(int $companyId): array
+    {
+        return Account::withoutGlobalScopes()->where('company_id', $companyId)->where('is_active', true)->postable()
+            ->where(fn ($q) => $q->whereNull('role')->orWhere('role', '!=', \App\Enums\AccountRole::Suspense->value))
+            ->orderBy('code')->get(['id', 'code', 'name'])
+            ->mapWithKeys(fn ($a) => [$a->id => "{$a->code} — {$a->name}"])->all();
+    }
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -53,6 +131,7 @@ class JournalEntriesTable
                 return $query->withCount([
                     'lines as cash_in_count'  => fn ($l) => $l->whereIn('account_id', $cash)->where('debit', '>', 0),
                     'lines as cash_out_count' => fn ($l) => $l->whereIn('account_id', $cash)->where('kredit', '>', 0),
+                    'lines as coa_pending_count' => fn ($l) => $l->needsCoaReview(),
                 ]);
             })
             ->defaultSort('entry_date', 'desc')
@@ -103,7 +182,8 @@ class JournalEntriesTable
                         default             => 'gray',
                     })
                     ->description(fn (JournalEntry $record): ?string => static::isPendingTransfer($record)
-                        ? static::pendingLabel($record) : null),
+                        ? static::pendingLabel($record)
+                        : ((int) ($record->coa_pending_count ?? 0) > 0 ? "⚠ Perlu dicek COA ({$record->coa_pending_count} baris)" : null)),
 
                 TextColumn::make('createdBy.name')
                     ->label('Dibuat oleh')
@@ -200,6 +280,8 @@ class JournalEntriesTable
                                 ->send();
                         }
                     }),
+
+                static::coaReviewAction(),
 
                 Action::make('void')
                     ->label('Void')

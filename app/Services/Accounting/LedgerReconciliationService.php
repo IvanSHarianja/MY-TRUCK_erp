@@ -80,6 +80,13 @@ class LedgerReconciliationService
         $add('Lainnya', 'Sisa uang muka proyek (menu Proyek)', $dp, -$this->gl($companyId, $this->roleIds($companyId, AccountRole::UangMukaProyek, '221170')),
             'Ada jurnal manual ke akun Uang Muka Proyek di luar menu Proyek.');
 
+        // === Akun Penampung (impor histori): harus nol ===
+        $suspense = Account::idsByRole(AccountRole::Suspense, $companyId);
+        if ($suspense) {
+            $add('Lainnya', 'Akun Penampung — Perlu Dicek (harus nol)', 0, $this->gl($companyId, $suspense),
+                'Masih ada transaksi impor yang akunnya belum ditentukan — Jurnal Umum › tab Perlu Dicek COA › Cek COA.');
+        }
+
         $unrecordedDebts = Debt::withoutGlobalScopes()->with(['payableAccount', 'disbursementJournal'])->where('company_id', $companyId)
             ->where('status', 'aktif')->orderBy('debt_number')->get()
             ->filter(fn (Debt $d) => $this->debts->canRecordOpening($d))->values();

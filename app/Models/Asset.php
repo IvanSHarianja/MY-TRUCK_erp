@@ -34,6 +34,8 @@ class Asset extends Model
         'perolehan_dp',
         'perolehan_dp_account_id',
         'account_id',
+        'akumulasi_account_id',
+        'depreciation_expense_account_id',
         'default_business_unit_id',
         'status',
         'notes',
@@ -105,7 +107,7 @@ class Asset extends Model
         // Jurnal perolehan (Neraca: Aset Tetap) — AssetLedgerService. Isian dicek
         // SEBELUM disimpan supaya aset tidak tersimpan tanpa jurnalnya.
         static::saving(function (Asset $asset) {
-            if ($asset->perolehan && (float) $asset->purchase_price > 0
+            if ($asset->perolehan && $asset->perolehan !== 'tercatat' && (float) $asset->purchase_price > 0
                 && (! $asset->exists || $asset->isDirty(\App\Services\Accounting\AssetLedgerService::LEDGER_FIELDS))) {
                 app(\App\Services\Accounting\AssetLedgerService::class)->plan($asset);
             }
@@ -156,6 +158,37 @@ class Asset extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    /**
+     * Akun akumulasi penyusutan aset ini: akun khusus unit (COA dengan akun
+     * akumulasi per unit, mis. hasil migrasi Excel Teravia) atau menurut peran
+     * kelompok jenis aset. Satu-satunya tempat penentuan — dipakai penyusutan,
+     * jurnal perolehan, dan batas akumulasi.
+     */
+    public function akumulasiAccount(): ?Account
+    {
+        if ($this->akumulasi_account_id && ($acc = Account::withoutGlobalScopes()->where('company_id', $this->company_id)->find($this->akumulasi_account_id))) {
+            return $acc;
+        }
+        $role = match ($this->defaultAkumulasiCode()) {
+            '112105' => \App\Enums\AccountRole::AkumulasiArmada,
+            '112125' => \App\Enums\AccountRole::AkumulasiKendaraan,
+            default  => \App\Enums\AccountRole::AkumulasiKantor,
+        };
+
+        return Account::findByRoleOrCode($role, $this->defaultAkumulasiCode(), $this->company_id);
+    }
+
+    /** Akun beban penyusutan: khusus aset ini, atau peran "Beban Penyusutan". */
+    public function depreciationExpenseAccount(): ?Account
+    {
+        if ($this->depreciation_expense_account_id
+            && ($acc = Account::withoutGlobalScopes()->where('company_id', $this->company_id)->find($this->depreciation_expense_account_id))) {
+            return $acc;
+        }
+
+        return Account::findByRoleOrCode(\App\Enums\AccountRole::OpexPenyusutan, $this->defaultExpenseAccountCode(), $this->company_id);
     }
 
     public function defaultBusinessUnit(): BelongsTo

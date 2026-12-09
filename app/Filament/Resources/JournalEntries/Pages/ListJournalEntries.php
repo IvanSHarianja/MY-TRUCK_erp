@@ -34,9 +34,15 @@ class ListJournalEntries extends ListRecords
      * Penanda permintaan persetujuan (masukan 2026-11-28): tab tersendiri dengan
      * jumlahnya. Pemberi persetujuan (Owner) langsung dibukakan tab ini bila ada.
      */
+    private function coaCount(): int
+    {
+        return app(\App\Services\Accounting\CoaReviewService::class)->pendingCount(Filament::getTenant()?->getKey() ?? 0);
+    }
+
     public function getTabs(): array
     {
         $n = $this->pendingCount();
+        $coa = $this->coaCount();
 
         return [
             'semua' => Tab::make('Semua Jurnal'),
@@ -45,23 +51,39 @@ class ListJournalEntries extends ListRecords
                 ->badge($n > 0 ? $n : null)
                 ->badgeColor('warning')
                 ->modifyQueryUsing(fn (Builder $query) => $query->pendingOwnerApproval(Filament::getTenant()?->getKey() ?? 0)),
+            // Hanya tampil bila ada baris impor yang akunnya ditebak / di Akun Penampung.
+            ...($coa > 0 ? ['cek_coa' => Tab::make('Perlu Dicek COA')
+                ->icon('heroicon-o-exclamation-triangle')
+                ->badge($coa)
+                ->badgeColor('danger')
+                ->modifyQueryUsing(fn (Builder $query) => app(\App\Services\Accounting\CoaReviewService::class)
+                    ->pendingEntries($query, Filament::getTenant()?->getKey() ?? 0))] : []),
         ];
     }
 
     public function getDefaultActiveTab(): string|int|null
     {
-        return JournalEntriesTable::canApproveTransfer() && $this->pendingCount() > 0 ? 'menunggu' : 'semua';
+        if (JournalEntriesTable::canApproveTransfer() && $this->pendingCount() > 0) {
+            return 'menunggu';
+        }
+
+        return JournalEntriesTable::canReviewCoa() && $this->coaCount() > 0 ? 'cek_coa' : 'semua';
     }
 
     public function getSubheading(): string|Htmlable|null
     {
         $n = $this->pendingCount();
-        if ($n === 0) {
-            return null;
+        $coa = $this->coaCount();
+        $parts = [];
+        if ($n > 0) {
+            $parts[] = JournalEntriesTable::canApproveTransfer()
+                ? "⚠ <strong>{$n} jurnal</strong> (pindah dana / saldo awal) menunggu persetujuan Anda — periksa bukti transfernya lalu klik <strong>Setujui &amp; Post</strong>."
+                : "{$n} jurnal pindah dana / saldo awal sedang menunggu persetujuan Owner.";
+        }
+        if ($coa > 0) {
+            $parts[] = "⚠ <strong>{$coa} jurnal impor</strong> perlu dicek COA-nya (akun ditebak otomatis / di Akun Penampung) — buka tab <strong>Perlu Dicek COA</strong> lalu klik <strong>Cek COA</strong>.";
         }
 
-        return new HtmlString(JournalEntriesTable::canApproveTransfer()
-            ? "⚠ <strong>{$n} jurnal</strong> (pindah dana / saldo awal) menunggu persetujuan Anda — periksa bukti transfernya lalu klik <strong>Setujui &amp; Post</strong>."
-            : "{$n} jurnal pindah dana / saldo awal sedang menunggu persetujuan Owner.");
+        return $parts ? new HtmlString(implode('<br>', $parts)) : null;
     }
 }

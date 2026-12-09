@@ -28,7 +28,7 @@ class ListEmployeeAdvances extends ListRecords
                 ->icon('heroicon-o-plus')
                 ->authorize(fn () => EmployeeAdvanceResource::canCreate())
                 ->modalHeading('Cairkan kasbon karyawan')
-                ->modalDescription('Jurnal: Piutang Karyawan (Kasbon) / Kas. Kasbon dipotong saat keuangan membayar gaji / uang jalan karyawan ini.')
+                ->modalDescription('Jurnal: Piutang Karyawan (Kasbon) / Kas. Kasbon dipotong saat keuangan membayar gaji / uang jalan karyawan ini. Biaya admin transfer ditanggung perusahaan (Beban Administrasi), tidak menambah kasbon.')
                 ->schema([
                     Select::make('employee_id')->label('Karyawan')->required()->native(false)->searchable()
                         ->options(fn () => Employee::query()->where('is_active', true)->orderBy('name')->get()
@@ -41,6 +41,8 @@ class ListEmployeeAdvances extends ListRecords
                     TextInput::make('amount')->label('Nominal')->required()->rupiah(),
                     Select::make('cash_account_id')->label('Dicairkan dari Rekening')->required()->native(false)
                         ->options(fn () => EmployeeAdvanceResource::cashOptions()),
+                    TextInput::make('admin_fee')->label('Biaya Admin Transfer (opsional)')->rupiah()
+                        ->helperText('Mis. biaya transfer antar bank Rp 2.500. Dicatat sebagai Beban Administrasi; kas keluar = Nominal + biaya admin. Bila biaya ditanggung karyawan, masukkan ke Nominal saja.'),
                     Textarea::make('keterangan')->label('Keperluan')->rows(2)->maxLength(255),
                     FileUpload::make('bukti_tf_path')->buktiTf(),
                 ])

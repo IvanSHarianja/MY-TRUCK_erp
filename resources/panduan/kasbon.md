@@ -6,6 +6,8 @@ Klik **Catat Kasbon** → karyawan, tanggal, nominal, rekening pencairan, keperl
 
 Jurnal otomatis (No. Bukti *KSB-…*): **Piutang Karyawan (Kasbon)** (111280) / **Kas**. Kasbon adalah piutang — tidak masuk Laba Rugi.
 
+**Ada biaya admin transfer?** Isi **Biaya Admin Transfer (opsional)**, mis. Rp 2.500. Biaya ini ditanggung perusahaan: dicatat sebagai **Beban Administrasi**, kasbon karyawan tetap sebesar nominal, dan kas keluar = nominal + biaya admin (sama dengan mutasi bank). Contoh: kasbon Rp 500.000 + admin Rp 2.500 → Piutang Karyawan Rp 500.000, Beban Administrasi Rp 2.500, Bank berkurang Rp 502.500. Bila biaya admin dibebankan ke karyawan, masukkan saja ke **Nominal** (Rp 502.500) dan kosongkan biaya admin.
+
 ### Memotong kasbon
 
 Kasbon dipotong saat keuangan **membayar** karyawan itu:
@@ -21,5 +23,5 @@ Bagian atas menu menampilkan **sisa kasbon per karyawan**. Tabel berisi setiap k
 
 ### Membatalkan
 
-- **Kasbon**: tombol **Batalkan** (jurnal di-void) — hanya bila kasbon itu belum dipotong.
+- **Kasbon**: tombol **Batalkan** (jurnal di-void, termasuk biaya admin transfernya) — hanya bila kasbon itu belum dipotong.
 - **Potongan**: batalkan pembayarannya (**Batal Bayar** di Biaya Operasional, atau **Void** di Transaksi & Beban); potongannya ikut hilang dan sisa kasbon kembali.

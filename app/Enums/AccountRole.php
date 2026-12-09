@@ -32,6 +32,7 @@ enum AccountRole: string
     case PrepaidOperational      = 'prepaid_operational';     // Uang Muka Operasional (111250)
     case InventoryMaterial       = 'inventory_material';      // Persediaan Material (111260) — BIZ-01 perpetual inventory
     case InventorySparepart      = 'inventory_sparepart';     // Persediaan Sparepart (111270) — dipakai saat servis unit
+    case Suspense                = 'suspense';                // Akun Penampung — Perlu Dicek (199999), wajib nol sebelum tutup periode
 
     // === ASET TETAP ===
     case FixedAssetArmada        = 'fixed_asset_armada';      // 112100
@@ -116,6 +117,7 @@ enum AccountRole: string
             self::PrepaidOperational   => 'Uang Muka Operasional',
             self::InventoryMaterial    => 'Persediaan Material',
             self::InventorySparepart   => 'Persediaan Sparepart',
+            self::Suspense             => 'Akun Penampung — Perlu Dicek',
             self::FixedAssetArmada     => 'Aset Tetap — Armada & Alat Berat',
             self::AkumulasiArmada      => 'Akumulasi Penyusutan Armada',
             self::FixedAssetKantor     => 'Aset Tetap — Peralatan Kantor',
@@ -176,7 +178,7 @@ enum AccountRole: string
             in_array($this, [
                 self::Cash, self::CashPetty, self::ReceivableUsaha, self::ReceivableRetensi, self::ReceivableKaryawan,
                 self::InventorySolar, self::PrepaidAsuransi, self::Supplies, self::PrepaidOperational,
-                self::InventoryMaterial, self::InventorySparepart,
+                self::InventoryMaterial, self::InventorySparepart, self::Suspense,
             ], true) => '1. Aset Lancar',
 
             in_array($this, [
@@ -243,6 +245,7 @@ enum AccountRole: string
             '111260' => self::InventoryMaterial->value,
             '111270' => self::InventorySparepart->value,
             '111280' => self::ReceivableKaryawan->value,
+            '199999' => self::Suspense->value,
             // Aset Tetap
             '112100' => self::FixedAssetArmada->value,
             '112105' => self::AkumulasiArmada->value,
@@ -329,7 +332,8 @@ enum AccountRole: string
             self::ReceivableUsaha, self::ReceivableRetensi, self::ReceivableKaryawan,
             self::InventorySolar, self::PrepaidAsuransi,
             self::Supplies, self::PrepaidOperational,
-            self::InventoryMaterial, self::InventorySparepart => 'aset_lancar',
+            self::InventoryMaterial, self::InventorySparepart,
+            self::Suspense                                    => 'aset_lancar',
 
             // Aset Tetap
             self::FixedAssetArmada, self::AkumulasiArmada,

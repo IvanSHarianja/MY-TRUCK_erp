@@ -102,6 +102,8 @@ class YearEndClosingService
                 ]);
             }
 
+            app(CoaReviewService::class)->assertClean($company->id, $year);
+
             $journal = $this->postClosingJournal($company, $year);
             $this->lockYear($company->id, $year, true);
 

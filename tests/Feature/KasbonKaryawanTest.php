@@ -83,6 +83,25 @@ class KasbonKaryawanTest extends TestCase
         Livewire::test(ListEmployeeAdvances::class)->assertSee('Budi Rp 500.000');
     }
 
+    /** Biaya admin transfer ditanggung perusahaan: tidak menambah kasbon, ikut batal bersama kasbon. */
+    public function test_kasbon_dengan_biaya_admin_transfer(): void
+    {
+        Livewire::test(ListEmployeeAdvances::class)
+            ->callAction('give', ['employee_id' => $this->budi->id, 'tanggal' => '2026-11-20', 'amount' => '500000', 'admin_fee' => '2500',
+                'cash_account_id' => $this->bank->id, 'keterangan' => 'Berobat'])
+            ->assertHasNoActionErrors();
+
+        $this->assertEquals(500_000, app(EmployeeAdvanceService::class)->balance($this->budi->id), 'kasbon tetap sebesar nominal');
+        $this->assertEquals(500_000, $this->saldo('111280'));
+        $this->assertEquals(2_500, $this->saldo('552500'), 'Beban Administrasi');
+        $this->assertEquals(-502_500, $this->saldo('111100-01'), 'kas keluar = kasbon + biaya admin');
+        $this->assertEquals(502_500, (float) EmployeeAdvanceEntry::sole()->journalEntry->total_amount);
+
+        app(EmployeeAdvanceService::class)->cancel(EmployeeAdvanceEntry::sole());
+        $this->assertEquals(0, $this->saldo('552500'), 'biaya admin ikut dibalik');
+        $this->assertEquals(0, $this->saldo('111100-01'));
+    }
+
     public function test_potong_kasbon_saat_bayar_biaya_operasional_dan_batal_bayar(): void
     {
         $this->kasbon(200_000);

@@ -66,7 +66,12 @@ class EmployeeAdvanceService
             ->sortByDesc('sisa')->values();
     }
 
-    /** @param array{employee_id:int, tanggal:mixed, amount:mixed, cash_account_id:int, keterangan?:?string, bukti_tf_path?:?string} $data */
+    /**
+     * Biaya admin transfer (masukan 2026-12-09) ditanggung perusahaan: Dr Beban
+     * Administrasi, kas keluar = kasbon + biaya admin. Kasbon karyawan tetap sebesar nominal.
+     *
+     * @param array{employee_id:int, tanggal:mixed, amount:mixed, cash_account_id:int, admin_fee?:mixed, keterangan?:?string, bukti_tf_path?:?string} $data
+     */
     public function give(Company $company, User $user, array $data): EmployeeAdvanceEntry
     {
         $employee = Employee::withoutGlobalScopes()->where('company_id', $company->id)->find($data['employee_id'] ?? 0)
@@ -79,12 +84,17 @@ class EmployeeAdvanceService
         if (! $cash || ! in_array($cash->id, Account::cashAccountIds($company->id), true)) {
             throw ValidationException::withMessages(['cash_account_id' => 'Pilih rekening kas / bank.']);
         }
+        $fee = round(max(0, (float) ($data['admin_fee'] ?? 0)));
+        $feeAccount = $fee > 0
+            ? (Account::findByRoleOrCode(AccountRole::OpexAdmin, '552500', $company->id)
+                ?? throw ValidationException::withMessages(['admin_fee' => 'Akun Beban Administrasi (552500) belum ada di Daftar Akun.']))
+            : null;
         $date = Carbon::parse($data['tanggal'] ?? today());
         $this->journals->assertPeriodOpen($company, $date->year, $date->month);
         $piutang = $this->receivableAccount($company->id);
         $ket = trim((string) ($data['keterangan'] ?? '')) ?: 'Kasbon';
 
-        return DB::transaction(function () use ($company, $user, $employee, $amount, $cash, $date, $piutang, $ket, $data) {
+        return DB::transaction(function () use ($company, $user, $employee, $amount, $cash, $date, $piutang, $ket, $data, $fee, $feeAccount) {
             $entry = EmployeeAdvanceEntry::create([
                 'company_id' => $company->id, 'employee_id' => $employee->id, 'jenis' => 'kasbon',
                 'tanggal' => $date->toDateString(), 'amount' => $amount, 'keterangan' => mb_substr($ket, 0, 255),
@@ -100,12 +110,13 @@ class EmployeeAdvanceService
                     'description' => "Kasbon {$employee->name} — {$ket}",
                     'period_year' => $date->year, 'period_month' => $date->month,
                     'status' => 'posted', 'created_by' => $user->id, 'posted_by' => $user->id, 'posted_at' => now(),
-                    'total_amount' => $amount, 'bukti_tf_path' => $data['bukti_tf_path'] ?? null,
+                    'total_amount' => $amount + $fee, 'bukti_tf_path' => $data['bukti_tf_path'] ?? null,
                 ],
-                linesFactory: fn (): array => [
+                linesFactory: fn (): array => array_values(array_filter([
                     ['account_id' => $piutang->id, 'description' => "Kasbon {$employee->name}", 'debit' => $amount, 'kredit' => 0],
-                    ['account_id' => $cash->id, 'description' => "Kasbon {$employee->name}", 'debit' => 0, 'kredit' => $amount],
-                ],
+                    $feeAccount ? ['account_id' => $feeAccount->id, 'description' => "Biaya admin transfer kasbon {$employee->name}", 'debit' => $fee, 'kredit' => 0] : null,
+                    ['account_id' => $cash->id, 'description' => "Kasbon {$employee->name}" . ($fee > 0 ? ' + biaya admin' : ''), 'debit' => 0, 'kredit' => $amount + $fee],
+                ])),
             );
             $entry->update(['journal_entry_id' => $journal->id]);
 
