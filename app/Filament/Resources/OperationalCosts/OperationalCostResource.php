@@ -336,7 +336,8 @@ class OperationalCostResource extends Resource
                         FileUpload::make('bukti_tf_path')->buktiTf()
                             ->helperText('Satu bukti transfer untuk semua biaya yang dipilih (mis. satu transfer ke supir untuk seminggu).'),
                         \Filament\Forms\Components\Toggle::make('potong_kasbon_otomatis')->label('Potong kasbon karyawan otomatis')
-                            ->helperText('Bila supir/operator punya sisa kasbon, dipotong dari pembayarannya sampai kasbon habis.'),
+                            ->default(true)
+                            ->helperText('Bila supir/operator punya sisa kasbon, dipotong dari pembayarannya sampai kasbon habis. Matikan bila kali ini tidak dipotong.'),
                     ])
                     ->action(function (Collection $records, array $data) use ($service) {
                         $ok = 0;

@@ -228,6 +228,8 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 ->mapWithKeys(fn ($e) => [$e->id => $e->name . ($e->position ? " — {$e->position}" : '')])
                                 ->all())
                             ->live()
+                            // Isi otomatis Potong Kasbon = sisa kasbon (maks. nominal), sama seperti Bayar Biaya Operasional.
+                            ->afterStateUpdated(fn (callable $get, callable $set) => $this->fillPotongKasbon($get, $set))
                             // Juga untuk bayar Gaji / Uang Jalan tunai / transfer → bisa potong kasbon.
                             ->visible(fn (callable $get): bool => $get('method') === 'karyawan'
                                 || (in_array($get('type'), [QuickTransactionType::BebanGaji->value, QuickTransactionType::BebanUangJalan->value], true)
@@ -246,7 +248,7 @@ class QuickTransaction extends Page implements HasForms, HasTable
                                 && app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance((int) $get('employee_id')) > 0)
                             ->helperText(fn (callable $get): ?string => $get('employee_id')
                                 ? 'Sisa kasbon: Rp ' . number_format(app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance((int) $get('employee_id')), 0, ',', '.')
-                                    . '. Kas yang dibayarkan = Nominal − potongan.'
+                                    . '. Terisi otomatis sebesar sisa kasbon (maks. nominal) — ubah atau kosongkan bila tidak dipotong. Kas yang dibayarkan = Nominal − potongan.'
                                 : null),
 
                         DatePicker::make('due_date')
@@ -339,6 +341,15 @@ class QuickTransaction extends Page implements HasForms, HasTable
                             ->label('Nominal (Rp)')
                             ->required()
                             ->rupiah()
+                            ->live(onBlur: true)
+                            // Potongan kasbon tidak boleh melebihi nominal yang dibayar.
+                            ->afterStateUpdated(function (callable $get, callable $set) {
+                                $amount = self::rupiahValue($get('amount'));
+                                $potong = self::rupiahValue($get('potong_kasbon'));
+                                if ($potong > 0 && $amount > 0 && $potong > $amount) {
+                                    $set('potong_kasbon', (string) (int) $amount);
+                                }
+                            })
                             ->readOnly(fn (callable $get): bool => (bool) $get('split_units'))
                             ->helperText(fn (callable $get): ?string => $get('split_units') ? 'Otomatis = total rincian per unit.' : null),
 
@@ -607,6 +618,31 @@ class QuickTransaction extends Page implements HasForms, HasTable
      *
      * Implementasi sederhana: ambil semua tanggal di bulan-bulan yang status = closed.
      */
+    /** Nilai isian ->rupiah() di state form ("3.000.000" → 3000000). */
+    protected static function rupiahValue(mixed $v): float
+    {
+        return (float) str_replace(['.', ' '], '', (string) ($v ?? ''));
+    }
+
+    /**
+     * Beban Gaji / Uang Jalan tunai-transfer: Potong Kasbon terisi sisa kasbon
+     * karyawan (maks. nominal bila sudah diisi). Masukan 2026-12-09.
+     */
+    protected function fillPotongKasbon(callable $get, callable $set): void
+    {
+        $eligible = in_array($get('type'), [QuickTransactionType::BebanGaji->value, QuickTransactionType::BebanUangJalan->value], true)
+            && in_array($get('method'), ['kas', 'bank'], true) && $get('employee_id');
+        if (! $eligible) {
+            $set('potong_kasbon', null);
+
+            return;
+        }
+        $sisa = app(\App\Services\Accounting\EmployeeAdvanceService::class)->balance((int) $get('employee_id'));
+        $amount = self::rupiahValue($get('amount'));
+        $potong = $amount > 0 ? min($sisa, $amount) : $sisa;
+        $set('potong_kasbon', $potong > 0 ? (string) (int) $potong : null);
+    }
+
     protected function closedPeriodSampleDates(): array
     {
         $tenant = Filament::getTenant();

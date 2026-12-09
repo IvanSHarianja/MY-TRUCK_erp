@@ -102,6 +102,34 @@ class KasbonKaryawanTest extends TestCase
         $this->assertEquals(0, $this->saldo('111100-01'));
     }
 
+    /** Transaksi & Beban → Beban Gaji: Potong Kasbon terisi otomatis sisa kasbon, maks. nominal (masukan 2026-12-09). */
+    public function test_potong_kasbon_terisi_otomatis_di_beban_gaji(): void
+    {
+        $this->kasbon(200_000);
+
+        Livewire::test(\App\Filament\Pages\QuickTransaction::class)
+            ->fillForm(['type' => \App\Enums\QuickTransactionType::BebanGaji->value, 'method' => 'bank'], 'form')
+            ->fillForm(['employee_id' => $this->budi->id], 'form')
+            ->assertFormSet(['potong_kasbon' => '200000'], 'form')
+            ->fillForm(['amount' => '150000'], 'form')
+            ->assertFormSet(['potong_kasbon' => '150000'], 'form');
+    }
+
+    public function test_bayar_massal_memotong_kasbon_secara_bawaan(): void
+    {
+        $this->kasbon(200_000);
+        $req = $this->biayaMenunggu(500_000);
+
+        Livewire::test(ListOperationalCosts::class)
+            ->selectTableRecords([$req->id])
+            ->callAction(TestAction::make('payBulk')->table()->bulk(), ['paid_date' => '2026-11-22', 'cash_account_id' => $this->bank->id])
+            ->assertHasNoActionErrors();
+
+        $this->assertSame('dibayar', $req->fresh()->status);
+        $this->assertEquals(0, app(EmployeeAdvanceService::class)->balance($this->budi->id));
+        $this->assertEquals(-200_000 - 300_000, $this->saldo('111100-01'), 'kasbon 200rb + uang jalan bersih 300rb');
+    }
+
     public function test_potong_kasbon_saat_bayar_biaya_operasional_dan_batal_bayar(): void
     {
         $this->kasbon(200_000);

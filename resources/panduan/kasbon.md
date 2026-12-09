@@ -12,8 +12,9 @@ Jurnal otomatis (No. Bukti *KSB-…*): **Piutang Karyawan (Kasbon)** (111280) / 
 
 Kasbon dipotong saat keuangan **membayar** karyawan itu:
 
-- **Biaya Operasional → Bayar**: isian **Potong Kasbon** terisi otomatis sebesar sisa kasbon supir/operator (maksimal sebesar biaya yang dibayar). Ubah atau kosongkan bila tidak dipotong. Untuk **Bayar yang dipilih**, nyalakan **Potong kasbon karyawan otomatis**.
-- **Transaksi & Beban → Beban Gaji / Beban Uang Jalan** (tunai / transfer): pilih **Karyawan** yang dibayar, lalu isi **Potong Kasbon**.
+- **Biaya Operasional → Bayar**: isian **Potong Kasbon** terisi otomatis sebesar sisa kasbon supir/operator (maksimal sebesar biaya yang dibayar). Ubah atau kosongkan bila tidak dipotong. Untuk **Bayar yang dipilih**, **Potong kasbon karyawan otomatis** sudah menyala — matikan bila kali ini tidak dipotong.
+- **Transaksi & Beban → Beban Gaji / Beban Uang Jalan** (tunai / transfer): pilih **Karyawan** yang dibayar — **Potong Kasbon** langsung terisi sisa kasbonnya (maksimal sebesar Nominal). Ubah atau kosongkan bila tidak dipotong.
+- Gaji yang **dibayar nanti** (metode *Belum dibayar ke karyawan*) belum bisa dipotong kasbon saat cicilannya dibayar di Hutang & Cicilan — potong kasbon lewat pembayaran tunai / transfer di atas.
 
 Beban tetap tercatat penuh; kas yang dibayarkan = total − potongan, dan potongannya mengurangi Piutang Karyawan. Contoh: uang jalan Rp 500.000, sisa kasbon Rp 200.000 → kas keluar Rp 300.000.
 
